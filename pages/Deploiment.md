@@ -1,9 +1,6 @@
+# Déploiement
 
-- [ ] 1. Donner notre hébergement
-- [ ] 2. Script pour permettre le self-hosting
-- [ ] 3. Msg, si vous voulez nous host, dites le nous que l'on vous affiche
-
-# Frontend - Vercel
+## Frontend - Vercel
 
 ### Variables d'environnement Vercel
 

@@ -1,25 +1,23 @@
+# CLAIR — Wiki
+
+CLAIR est une plateforme open data sur le Parlement français : parlementaires, scrutins, dossiers législatifs, lobbying.
+
 ## Démarrage rapide
 
 ```bash
-# Services Docker requis
+git clone https://github.com/accelaire/CLAIR.git && cd CLAIR
+pnpm install && cp .env.example .env
 pnpm docker:up
-
-# Base de données initialisée
-pnpm db:generate
-pnpm db:migrate
-
-# Ingestion des données officiels
-pnpm ingestion:sync
+pnpm db:generate && pnpm db:migrate
+pnpm dev                        # frontend :3000 + API :3001
 ```
 
-## Sources de données
+Pour avoir des données réelles en local :
 
-| Source | Données | Format | Auth |
-|--------|---------|--------|------|
-| [Assemblée Nationale Open Data](https://data.assemblee-nationale.fr) | Députés, groupes, scrutins, votes, amendements, dossiers | ZIP/JSON | Aucune |
-| [Sénat Open Data](https://data.senat.fr) | Sénateurs, groupes, scrutins, votes, amendements, dossiers (DOSLEG) | JSON API + HTML | Aucune |
-| [HATVP](https://www.hatvp.fr/open-data) | Représentants d'intérêts, actions de lobbying, secteurs | CSV | Aucune |
-| [DILA](https://echanges.dila.gouv.fr) | Comptes rendus intégraux des débats (interventions) | TAR/XML | Aucune |
+```bash
+pnpm --filter @clair/ingestion build
+pnpm ingestion:smart-sync -- --all
+```
 
 ## Stack technique
 

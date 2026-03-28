@@ -1,6 +1,6 @@
-## Configuration
+# Configuration & Tests
 
-### Variables d'environnement
+## Variables d'environnement
 
 Copier `.env.example` en `.env` à la racine du projet. Les valeurs par défaut fonctionnent pour un environnement de développement local.
 

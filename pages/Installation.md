@@ -11,19 +11,13 @@
 git clone https://github.com/accelaire/CLAIR.git
 cd CLAIR
 
-# Installer les dépendances
+# Installer l'environnement
 pnpm install
-
-# Copier les variables d'environnement
 cp .env.example .env
 
-# Démarrer les services Docker (PostgreSQL, Redis)
+# Démarrer les services
 pnpm docker:up
-
-# Générer le client Prisma
 pnpm db:generate
-
-# Appliquer les migrations
 pnpm db:migrate
 
 # (Optionnel) Seed la base avec des données de test

@@ -1,3 +1,5 @@
+# Base de données (Prisma)
+
 ## Modèle de données
 
 Le schéma Prisma utilise un modèle `Parlementaire` unifié pour les deux chambres, discriminé par le champ `chambre` (`assemblee` | `senat`).
