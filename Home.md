@@ -1,4 +1,4 @@
-# CLAIR — Citoyen Libre, Analyse, Information, République
+# CLAIR
 
 ## Sommaire
 
