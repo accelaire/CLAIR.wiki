@@ -1,5 +1,3 @@
-# Commandes CLI
-
 ### Développement
 
 ```bash
@@ -15,7 +13,7 @@ pnpm build            # Build tous les packages
 pnpm build:web        # Build frontend
 pnpm build:api        # Build backend
 ```
-### Base de données (Prisma)
+### DB Prisma
 
 ```bash
 pnpm db:generate      # Générer le client Prisma
@@ -32,7 +30,7 @@ pnpm docker:down      # Arrêter les services
 pnpm docker:logs      # Suivre les logs
 ```
 
-### Ingestion des données
+### Ingestion
 
 ```bash
 # Smart sync (utilisé en production — détection intelligente des changements)

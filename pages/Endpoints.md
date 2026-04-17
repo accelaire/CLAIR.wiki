@@ -1,3 +1,5 @@
+### Spec
+
 La base URL : http://localhost:3001 
 Documentation Swagger : http://localhost:3001/docs
 
@@ -8,6 +10,7 @@ L'API utilise un cache Redis avec des TTL adaptés par endpoint :
 
 Un cache warming s'exécute après chaque sync pour pré-charger les pages les plus consultées.
 
+### Liste
 
 ```
 GET  /health                              # Health check

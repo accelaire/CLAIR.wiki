@@ -1,20 +1,5 @@
-# Ingestion des données
+Cette pipeline d'ingestion ETL (extract-transform-load) est orchestré par BullMQ.
 
-## Sources
-
-Le service d'ingestion de CLAIR est un pipeline CLI qui agrège les données parlementaires françaises depuis plusieurs sources gouvernementales officielles
-
-| Source | Données | Format |
-|--------|---------|--------|
-| [Assemblée Nationale Open Data](https://data.assemblee-nationale.fr) | Députés, groupes, scrutins, votes, amendements, dossiers | ZIP/JSON |
-| [Sénat Open Data](https://data.senat.fr) | Sénateurs, groupes, scrutins, votes, amendements, dossiers (DOSLEG) | JSON API + HTML |
-| [HATVP](https://www.hatvp.fr/open-data) | Représentants d'intérêts, actions de lobbying, secteurs | CSV |
-| [DILA](https://echanges.dila.gouv.fr) | Comptes rendus intégraux des débats (interventions) | TAR/XML |
-Chaque source utilise un client dédié capable de télécharger les fichiers (ZIP, JSON, CSV ou XML), de les parser et de les transformer en format Prisma pour l'insertion en base PostgreSQL.
-
-## L'orchestrateur
-
-Cette pipeline ETL (extract-transform-load) est orchestré par BullMQ
 La synchronisations des données repose sur un scheduler basé sur node-cron qui planifie des jobs à des heures stratégiques : 
 - sync complet à 5h du matin
 - scrutins à 12h et 19h en semaine
@@ -58,4 +43,26 @@ L'enrichissement IA utilise Mistral pour générer des résumés accessibles des
 │            │  (Cleaned)  │  │   (Cache)   │                 │
 │            └─────────────┘  └─────────────┘                 │
 └─────────────────────────────────────────────────────────────┘
+```
+
+### Tests d'ingestion
+
+Le projet utilise [Vitest](https://vitest.dev/) pour les tests unitaires et d'intégration, et [Playwright](https://playwright.dev/) pour les tests E2E.
+
+```bash
+# Tous les tests
+pnpm test
+
+# Tests d'un workspace spécifique
+pnpm --filter @clair/api test
+pnpm --filter @clair/ingestion test
+
+# Tests en mode watch
+pnpm --filter @clair/api test:watch
+
+# Tests avec couverture
+pnpm --filter @clair/api test -- --coverage
+
+# Tests E2E
+pnpm test:e2e
 ```

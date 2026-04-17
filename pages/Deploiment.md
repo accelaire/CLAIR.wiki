@@ -1,16 +1,13 @@
-# Déploiement
+### Frontend - Vercel
 
-## Frontend - Vercel
-
-### Variables d'environnement Vercel
-
+**Variables**
 ```
 NEXT_PUBLIC_API_URL=https://api.clair.vote
 NEXT_PUBLIC_HELLOASSO_ORG_SLUG=
 NEXT_PUBLIC_HELLOASSO_FORM_SLUG=
 ```
 
-### Configuration DNS (Dynadot)
+**Configuration DNS (Dynadot)**
 
 1. Dans Vercel > Settings > Domains > Add `clair.vote`
 2. Vercel donne les enregistrements DNS à configurer
@@ -22,10 +19,9 @@ A       @       76.76.21.21
 CNAME   www     cname.vercel-dns.com
 ```
 
-# Backend - Railway
+### Backend - Railway
 
-### Configuration de l'API
-
+**Configuration de l'API**
 1. Dans les settings du service API :
    - **Root Directory** : `apps/api`
    - **Watch Paths** : `/apps/api/**`, `/packages/**`
@@ -52,10 +48,9 @@ DILA_BASE_URL=https://echanges.dila.gouv.fr/OPENDATA/Debats/AN
 LOG_LEVEL=info
 ```
 
-# Migrations Base de Données
+### BDD - Postgress
 
 Après le premier déploiement :
-
 ```bash
 # Option 1 : Depuis votre machine locale
 DATABASE_URL="postgresql://..." pnpm db:migrate:deploy
@@ -68,7 +63,6 @@ Ou via l'interface Railway :
 1. Service API > "Deploy" > "View Logs"
 2. Vérifier que les migrations se sont bien exécutées
 
-# Synchronisation des données
 
 La base de données de production est mise à jour **tous les jours à 5h du matin** via un CRON Railway qui exécute :
 
