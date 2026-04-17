@@ -30,7 +30,6 @@ CNAME   www     cname.vercel-dns.com
    - **Root Directory** : `apps/api`
    - **Watch Paths** : `/apps/api/**`, `/packages/**`
 
-
 ```
 NODE_ENV=production
 PORT=3001

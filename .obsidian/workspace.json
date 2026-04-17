@@ -8,7 +8,23 @@
         "type": "tabs",
         "children": [
           {
-            "id": "79435a973610775a",
+            "id": "40ec56eb2ba18290",
+            "type": "leaf",
+            "pinned": true,
+            "state": {
+              "type": "markdown",
+              "state": {
+                "file": "README.md",
+                "mode": "source",
+                "source": false
+              },
+              "pinned": true,
+              "icon": "lucide-file",
+              "title": "README"
+            }
+          },
+          {
+            "id": "bfc5a094be3ad21d",
             "type": "leaf",
             "pinned": true,
             "state": {
@@ -22,51 +38,29 @@
               "icon": "lucide-file",
               "title": "Home"
             }
-          },
-          {
-            "id": "e7056caed94d6d09",
-            "type": "leaf",
-            "state": {
-              "type": "markdown",
-              "state": {
-                "file": "Home.md",
-                "mode": "source",
-                "source": false
-              },
-              "icon": "lucide-file",
-              "title": "Home"
-            }
-          },
-          {
-            "id": "3c06ba01809e94b1",
-            "type": "leaf",
-            "state": {
-              "type": "markdown",
-              "state": {
-                "file": "pages/Ingestion.md",
-                "mode": "source",
-                "source": false
-              },
-              "icon": "lucide-file",
-              "title": "Ingestion"
-            }
-          },
-          {
-            "id": "82930097cd997a45",
-            "type": "leaf",
-            "state": {
-              "type": "markdown",
-              "state": {
-                "file": "Home.md",
-                "mode": "source",
-                "source": false
-              },
-              "icon": "lucide-file",
-              "title": "Home"
-            }
           }
         ],
-        "currentTab": 3
+        "currentTab": 1
+      },
+      {
+        "id": "cb2484e6aab2c08c",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "be9d2f2f52d8fa69",
+            "type": "leaf",
+            "state": {
+              "type": "markdown",
+              "state": {
+                "file": "pages/Prisma.md",
+                "mode": "source",
+                "source": false
+              },
+              "icon": "lucide-file",
+              "title": "Prisma"
+            }
+          }
+        ]
       }
     ],
     "direction": "vertical"
@@ -228,10 +222,24 @@
       "bases:Create new base": false
     }
   },
-  "active": "82930097cd997a45",
+  "active": "be9d2f2f52d8fa69",
   "lastOpenFiles": [
+    "Home.md",
     "_Footer.md",
+    "README.md",
+    "pages/CI CD.md",
+    "pages/Ingestion.md",
     "pages/Installation.md",
+    "pages/Stack technique.md",
+    "dist/TODO.md",
+    "EXPLANATION.md",
+    "pages/Commandes CLI.md",
+    "pages/Endpoints.md",
+    "pages/AppRouter.md",
+    "pages/Deploiment.md",
+    "pages/Prisma.md",
+    "dist/Sujet.md",
+    "dist",
     "pages/Commandes CLI.md.tmp.209021.1774695595248",
     "pages/Prisma.md.tmp.209021.1774695586059",
     "pages/API.md.tmp.209021.1774695577429",
@@ -241,22 +249,11 @@
     "pages/Ingestion.md.tmp.209021.1774695533587",
     "pages/Ingestion.md.tmp.209021.1774695491709",
     "Home.md.tmp.209021.1774695481122",
-    "pages/Architecture.md",
     "docs/SPECS.md",
     "docs/INGESTION.md",
-    "Home.md",
-    "Untitled.md",
     "pages/Type données.md",
-    "pages/Ingestion.md",
-    "README.md",
-    "pages/Deploiment.md",
-    "pages/CI CD.md",
-    "pages/API.md",
-    "pages/Commandes CLI.md",
     "docs/DEPLOIEMENT.md",
     "docs/ARCHITECTURE.md",
-    "todo.md",
-    "pages/Prisma.md",
-    "pages"
+    "todo.md"
   ]
 }

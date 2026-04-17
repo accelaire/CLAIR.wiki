@@ -1,8 +1,13 @@
-# API
+La base URL : http://localhost:3001 
+Documentation Swagger : http://localhost:3001/docs
 
-Base URL : `http://localhost:3001`
+L'API utilise un cache Redis avec des TTL adaptés par endpoint :
+- Homepage : 27h (survit au cycle sync quotidien + marge de rebuild)
+- Scrutins / Dossiers : 1h
+- Lobbying / Analytics : 12h
 
-### Endpoints principaux
+Un cache warming s'exécute après chaque sync pour pré-charger les pages les plus consultées.
+
 
 ```
 GET  /health                              # Health check
@@ -52,12 +57,3 @@ GET  /api/v1/analytics/heatmap            # Heatmap des votes
 # Homepage
 GET  /api/v1/homepage                     # Données agrégées pour la page d'accueil
 ```
-
-Documentation Swagger : http://localhost:3001/docs
-
-L'API utilise un cache Redis avec des TTL adaptés par endpoint :
-- Homepage : 27h (survit au cycle sync quotidien + marge de rebuild)
-- Scrutins / Dossiers : 1h
-- Lobbying / Analytics : 12h
-
-Un cache warming s'exécute après chaque sync pour pré-charger les pages les plus consultées.

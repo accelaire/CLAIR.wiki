@@ -15,7 +15,6 @@ pnpm build            # Build tous les packages
 pnpm build:web        # Build frontend
 pnpm build:api        # Build backend
 ```
-
 ### Base de données (Prisma)
 
 ```bash
@@ -25,7 +24,6 @@ pnpm db:push          # Push le schema sans migration (dev rapide)
 pnpm db:seed          # Seed la base avec des données de test
 pnpm db:studio        # Ouvrir Prisma Studio (interface visuelle)
 ```
-
 ### Docker
 
 ```bash
@@ -68,6 +66,7 @@ pnpm ingestion:calculate-stats              # Recalculer toutes les stats
 
 # Diagnostic
 pnpm ingestion:status                       # Vérifier la fraîcheur des sources
+pnpm ingestion:schedule
 ```
 
 ### Qualité

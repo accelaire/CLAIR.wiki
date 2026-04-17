@@ -2,12 +2,35 @@
 
 ## Sources
 
+Le service d'ingestion de CLAIR est un pipeline CLI qui agrège les données parlementaires françaises depuis plusieurs sources gouvernementales officielles
+
 | Source | Données | Format |
 |--------|---------|--------|
 | [Assemblée Nationale Open Data](https://data.assemblee-nationale.fr) | Députés, groupes, scrutins, votes, amendements, dossiers | ZIP/JSON |
 | [Sénat Open Data](https://data.senat.fr) | Sénateurs, groupes, scrutins, votes, amendements, dossiers (DOSLEG) | JSON API + HTML |
 | [HATVP](https://www.hatvp.fr/open-data) | Représentants d'intérêts, actions de lobbying, secteurs | CSV |
 | [DILA](https://echanges.dila.gouv.fr) | Comptes rendus intégraux des débats (interventions) | TAR/XML |
+Chaque source utilise un client dédié capable de télécharger les fichiers (ZIP, JSON, CSV ou XML), de les parser et de les transformer en format Prisma pour l'insertion en base PostgreSQL.
+
+## L'orchestrateur
+
+Cette pipeline ETL (extract-transform-load) est orchestré par BullMQ
+La synchronisations des données repose sur un scheduler basé sur node-cron qui planifie des jobs à des heures stratégiques : 
+- sync complet à 5h du matin
+- scrutins à 12h et 19h en semaine
+- lobbying le dimanche
+
+### Scheduler
+
+Le worker principal (`sync.ts`) implémente un mécanisme de "smart sync" qui vérifie la fraîcheur des sources via les en-têtes HTTP ETag/Last-Modified avant de télécharger les données, évitant ainsi de retraiter des données inchangées. 
+
+### Workers
+
+Les données sont traitées en lots avec contrôle de concurrence via p-limit pour éviter les surcharges, puis upsertées en base avec gestion des relations inter-entités (scrutins liés aux dossiers, amendements aux scrutins, etc.).
+
+Après la synchronisation brute, des workers spécialisés prennent le relais. Le calculateur de stats pré-calcule les métriques de présence, loyauté et participation des parlementaire·ice·s via des requêtes SQL optimisées. 
+
+L'enrichissement IA utilise Mistral pour générer des résumés accessibles des scrutins et dossiers, tandis qu'un générateur de sujets croise les données Assemblée-Sénat via un algorithme Union-Find pour regrouper les dossiers législatifs apparentés. L'ensemble des opérations est tracé dans des tables SourceState et SyncLog pour la traçabilité et le monitoring.
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
@@ -35,88 +58,4 @@
 │            │  (Cleaned)  │  │   (Cache)   │                 │
 │            └─────────────┘  └─────────────┘                 │
 └─────────────────────────────────────────────────────────────┘
-```
-
-## Pipeline
-
-Le pipeline ETL est orchestré par BullMQ :
-
-- **Extract** : téléchargement depuis les sources publiques (ETag/Last-Modified pour le delta)
-- **Transform** : nettoyage, mapping, linking entre entités
-- **Load** : upsert en base PostgreSQL + invalidation du cache Redis
-
-## Planification (Scheduling)
-
-### Option 1 : Cron système
-
-```cron
-# /etc/cron.d/clair-ingestion
-
-# Sync quotidien des parlementaires (6h00)
-0 6 * * * cd /path/to/clair && pnpm ingestion:sync -- -p >> /var/log/clair/sync.log 2>&1
-
-# Sync des scrutins (toutes les 4h)
-0 */4 * * * cd /path/to/clair && pnpm ingestion:sync -- -s -l 10 >> /var/log/clair/scrutins.log 2>&1
-
-# Sync lobbying (hebdomadaire, dimanche 3h00)
-0 3 * * 0 cd /path/to/clair && pnpm ingestion:sync -- --lo >> /var/log/clair/lobbying.log 2>&1
-
-# Réindexation Meilisearch (après chaque sync)
-30 6 * * * curl -X POST http://localhost:3001/api/v1/search/reindex
-```
-
-### Option 2 : Systemd timers
-
-```ini
-# /etc/systemd/system/clair-sync.service
-[Unit]
-Description=CLAIR Data Sync
-
-[Service]
-Type=oneshot
-WorkingDirectory=/path/to/clair
-ExecStart=/usr/bin/pnpm ingestion:sync
-User=clair
-
-# /etc/systemd/system/clair-sync.timer
-[Unit]
-Description=Run CLAIR sync daily
-
-[Timer]
-OnCalendar=*-*-* 06:00:00
-Persistent=true
-
-[Install]
-WantedBy=timers.target
-```
-
-```bash
-sudo systemctl enable clair-sync.timer
-sudo systemctl start clair-sync.timer
-```
-
-### Option 3 : GitHub Actions (CI/CD)
-
-```yaml
-# .github/workflows/sync.yml
-name: Data Sync
-
-on:
-  schedule:
-    - cron: '0 6 * * *'  # Tous les jours à 6h UTC
-  workflow_dispatch:      # Déclenchement manuel
-
-jobs:
-  sync:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v2
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-      - run: pnpm install
-      - run: pnpm ingestion:sync
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
 ```
