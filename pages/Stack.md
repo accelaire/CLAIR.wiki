@@ -5,7 +5,7 @@
 - **ORM** : Prisma 5
 - **Validation** : Zod
 - **Recherche** : PostgreSQL natif (ILIKE + fuzzy Jaro-Winkler)
-- **Queue** : BullMQ + Redis
+- **IA** : Mistral AI (enrichissement des scrutins et dossiers)
 ### Frontend
 
 - **Framework** : Next.js 14 (App Router)
