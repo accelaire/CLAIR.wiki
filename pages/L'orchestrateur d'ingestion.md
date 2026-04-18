@@ -1,68 +1,79 @@
-Cette pipeline d'ingestion ETL (extract-transform-load) est orchestré par BullMQ.
+Le pipeline d'ingestion est une CLI Node.js (`services/ingestion/src/cli.ts`) qui orchestre l'extraction, la transformation et le chargement des données parlementaires (ETL). Il n'y a pas de queue de messages : l'exécution est directe, avec contrôle de concurrence via `p-limit`.
 
-La synchronisations des données repose sur un scheduler basé sur node-cron qui planifie des jobs à des heures stratégiques : 
-- sync complet à 5h du matin
-- scrutins à 12h et 19h en semaine
-- lobbying le dimanche
+En production, un CRON Railway déclenche la commande `smart-sync --all` tous les jours à 5h du matin.
 
-### Scheduler
+### Smart sync
 
-Le worker principal (`sync.ts`) implémente un mécanisme de "smart sync" qui vérifie la fraîcheur des sources via les en-têtes HTTP ETag/Last-Modified avant de télécharger les données, évitant ainsi de retraiter des données inchangées. 
+Le mécanisme central est le **smart sync** : avant de télécharger une source, il vérifie les en-têtes HTTP `ETag` / `Last-Modified` pour déterminer si la source a changé depuis la dernière synchronisation. Si ce n'est pas le cas, la source est ignorée. Cela évite de retraiter des données inchangées et réduit la charge sur les APIs publiques.
 
-### Workers
+L'état de chaque source est tracé en base dans les tables `SourceState` et `SyncLog`.
 
-Les données sont traitées en lots avec contrôle de concurrence via p-limit pour éviter les surcharges, puis upsertées en base avec gestion des relations inter-entités (scrutins liés aux dossiers, amendements aux scrutins, etc.).
-
-Après la synchronisation brute, des workers spécialisés prennent le relais. Le calculateur de stats pré-calcule les métriques de présence, loyauté et participation des parlementaire·ice·s via des requêtes SQL optimisées. 
-
-L'enrichissement IA utilise Mistral pour générer des résumés accessibles des scrutins et dossiers, tandis qu'un générateur de sujets croise les données Assemblée-Sénat via un algorithme Union-Find pour regrouper les dossiers législatifs apparentés. L'ensemble des opérations est tracé dans des tables SourceState et SyncLog pour la traçabilité et le monitoring.
+### Chaîne de traitement
 
 ```
-┌──────────────────────────────────────────────────────────────┐
-│                    SCHEDULER (Cron)                          │
-│  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐          │
-│  │  Assemblée  │  │    DILA     │  │    HATVP    │          │
-│  │   Daily     │  │   Daily     │  │   Weekly    │          │
-│  └──────┬──────┘  └──────┬──────┘  └──────┬──────┘          │
-└─────────┼────────────────┼────────────────┼─────────────────┘
-          │                │                │
-          ▼                ▼                ▼
-┌─────────────────────────────────────────────────────────────┐
-│                    WORKERS (Bull Queue)                     │
-│  ┌─────────────────┐ ┌─────────────────┐ ┌───────────────┐  │
-│  │ Extract Worker  │ │Transform Worker │ │ Load Worker   │  │
-│  │  (Fetch data)   │ │ (Clean, map)    │ │ (Upsert DB)   │  │
-│  └────────┬────────┘ └────────┬────────┘ └───────┬───────┘  │
-└───────────┼──────────────────┼───────────────────┼──────────┘
-            │                  │                   │
-            ▼                  ▼                   ▼
-┌─────────────────────────────────────────────────────────────┐
-│                      DATA STORES                            │
-│            ┌─────────────┐  ┌─────────────┐                 │
-│            │  PostgreSQL │  │    Redis    │                 │
-│            │  (Cleaned)  │  │   (Cache)   │                 │
-│            └─────────────┘  └─────────────┘                 │
-└─────────────────────────────────────────────────────────────┘
+┌────────────────────────────────────────────────────────────────┐
+│                CRON Railway (05h00 quotidien)                  │
+│              smart-sync --all                                  │
+└────────────────────────────┬───────────────────────────────────┘
+                             │
+                             v
+┌────────────────────────────────────────────────────────────────┐
+│                    SMART SYNC (cli.ts)                         │
+│  Vérifie ETag/Last-Modified -> skip si source inchangée        │
+│                                                                │
+│  Ordre : parlementaires -> scrutins -> amendements             │
+│          -> dossiers -> interventions -> lobbying              │
+└────────────────────────────┬───────────────────────────────────┘
+                             │
+              ┌──────────────┼──────────────┐
+              v              v              v
+        Assemblée          DILA           HATVP
+      Nationale +         (XML)           (CSV)
+        Sénat (JSON)
+              │              │              │
+              └──────────────┴──────────────┘
+                             │
+                             v
+┌────────────────────────────────────────────────────────────────┐
+│               WORKERS SPÉCIALISÉS (modules TS)                 │
+│  sync.ts          : extract + transform + upsert DB            │
+│  stats-calculator : présence, loyauté, alliances (SQL)         │
+│  ia-enrichment    : résumés Mistral (scrutins, dossiers,       │
+│                     sujets, parlementaires)                    │
+│  sujet-generator  : cross-référence AN <-> Sénat (Union-Find)  │
+└────────────────────────────┬───────────────────────────────────┘
+                             │
+              ┌──────────────┴──────────────┐
+              v                             v
+        PostgreSQL                        Redis
+      (données + stats)                  (cache API)
 ```
 
-### Tests d'ingestion
+### Workers principaux
 
-Le projet utilise [Vitest](https://vitest.dev/) pour les tests unitaires et d'intégration, et [Playwright](https://playwright.dev/) pour les tests E2E.
+- **sync.ts** : téléchargement, transformation et upsert en base. Traite les données par lots avec `p-limit` pour contrôler la concurrence et éviter les OOM.
+- **stats-calculator.ts** : pré-calcule les métriques (taux de présence, loyauté au groupe, alliances, positions thématiques) via des requêtes SQL optimisées.
+- **ia-enrichment.ts** : génère des résumés accessibles via Mistral Small. Utilise un hash de contenu pour ne régénérer que les entités dont les données source ont changé. Voir [Enrichissement IA](Enrichissement-IA).
+- **sujet-generator.ts** : regroupe les dossiers AN et Sénat en sujets transversaux par algorithme Union-Find sur les titres et références de textes.
+
+### Linking
+
+Après le sync brut, des passes de liaison rattachent les entités entre elles :
+- amendements <-> scrutins (scraping HTML + matching textuel)
+- scrutins <-> dossiers (matching titre, TF-IDF, texte_numero, loi_titre)
+- interventions <-> scrutins (seanceRef + date)
+
+### Tests et qualité
 
 ```bash
-# Tous les tests
-pnpm test
-
-# Tests d'un workspace spécifique
-pnpm --filter @clair/api test
+# Tests unitaires (parsers, transformers, data-quality config)
 pnpm --filter @clair/ingestion test
 
-# Tests en mode watch
-pnpm --filter @clair/api test:watch
+# Vérification de l'intégrité des données en base (invariants + seuils)
+pnpm --filter @clair/ingestion check-quality
 
-# Tests avec couverture
-pnpm --filter @clair/api test -- --coverage
-
-# Tests E2E
-pnpm test:e2e
+# Détection d'inversions dans les résumés IA
+pnpm --filter @clair/ingestion tsx src/cli.ts check-ia-quality
 ```
+
+Après toute modification du code d'ingestion ou d'enrichissement, ces trois commandes doivent passer avant de merger.
