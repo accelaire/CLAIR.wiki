@@ -1,172 +1,229 @@
-### Développement
+### Scripts du monorepo
 
 ```bash
-pnpm dev              # Lancer tous les services en dev (web + api)
-pnpm dev:web          # Frontend uniquement (port 3000)
-pnpm dev:api          # Backend uniquement (port 3001)
+# Développement
+pnpm dev                  # tous les workspaces en mode dev (web :3000, API :3001)
+pnpm dev:web              # frontend seul
+pnpm dev:api              # API seule
+
+# Build
+pnpm build                # tous les workspaces
+pnpm build:web
+pnpm build:api
+pnpm --filter @clair/ingestion build   # CLI d'ingestion (tsup → services/ingestion/dist)
+
+# Base de données (Prisma, exécuté dans apps/api)
+pnpm db:generate          # prisma generate
+pnpm db:push              # prisma db push : applique schema.prisma à la base, sans migration
+pnpm db:migrate           # prisma migrate dev : échoue, voir plus bas
+pnpm db:seed              # données de test (apps/api/prisma/seed.ts)
+pnpm db:studio            # Prisma Studio
+
+# Docker (PostgreSQL + Redis locaux)
+pnpm docker:up
+pnpm docker:down
+pnpm docker:logs
+
+# Qualité du code
+pnpm lint                 # ESLint sur tous les workspaces + scripts/ et apps/api/prisma
+pnpm lint:fix
+pnpm type-check           # tsc --noEmit
+pnpm test                 # Vitest (API et ingestion)
+pnpm format               # Prettier
 ```
 
-### Build
+`pnpm test:e2e` est déclaré dans `turbo.json` mais aucun workspace ne définit de script `test:e2e` : la commande ne lance rien.
 
-```bash
-pnpm build            # Build tous les packages
-pnpm build:web        # Build frontend
-pnpm build:api        # Build backend
-pnpm --filter @clair/ingestion build  # Build ingestion (requis avant toute sync locale)
-```
-
-### DB Prisma
-
-```bash
-pnpm db:generate      # Générer le client Prisma
-pnpm db:push          # Synchroniser le schéma localement sans migration (dev)
-pnpm db:migrate       # Appliquer les fichiers de migration (production uniquement)
-pnpm db:seed          # Seed la base avec des données de test
-pnpm db:studio        # Ouvrir Prisma Studio (interface visuelle)
-```
-
-> `db:push` est la commande recommandée en local. Les migrations du repo sont réservées à la production — voir [la note dans CONTRIBUTING.md](../CONTRIBUTING.md).
-
-### Docker
-
-```bash
-pnpm docker:up        # Démarrer PostgreSQL, Redis
-pnpm docker:down      # Arrêter les services
-pnpm docker:logs      # Suivre les logs
-```
+`pnpm db:migrate` lance `prisma migrate dev`, qui rejoue l'historique des migrations dans une base fantôme : il échoue (erreur P3006 sur `20260313_add_sujets`), car cet historique ne se rejoue pas depuis une base vide. Pour créer ou appliquer une migration, voir [BDD Prisma](BDD-Prisma#migrations).
 
 ---
 
-### Ingestion — sync
+### La CLI d'ingestion
 
-Sync manuel avec filtres de chambre (`--an` pour AN, `--se` pour Sénat, aucun = les deux) :
-
-```bash
-pnpm ingestion:sync -- -p                    # Parlementaires (députés + sénateurs)
-pnpm ingestion:sync -- --an -p               # Députés uniquement
-pnpm ingestion:sync -- --se -p               # Sénateurs uniquement
-pnpm ingestion:sync -- -g                    # Groupes politiques
-pnpm ingestion:sync -- -s                    # Scrutins AN + Sénat
-pnpm ingestion:sync -- --an -s               # Scrutins AN uniquement
-pnpm ingestion:sync -- --in                  # Interventions AN + Sénat
-pnpm ingestion:sync -- --am                  # Amendements AN + Sénat
-pnpm ingestion:sync -- --an --am             # Amendements AN uniquement
-pnpm ingestion:sync -- --do                  # Dossiers législatifs AN + Sénat
-pnpm ingestion:sync -- --lo                  # Lobbyistes + actions (HATVP)
-pnpm ingestion:sync -- --lo --no-actions     # Lobbyistes sans actions
-pnpm ingestion:sync -- --de                  # Déclarations HATVP (intérêts & patrimoine)
-pnpm ingestion:sync -- -s -l 50              # Limiter à 50 scrutins
-
-# Enrichissement amendements (scraping HTML)
-pnpm ingestion:sync -- --am --enrich         # AN + Sénat
-pnpm ingestion:sync -- --an --am --enrich    # AN uniquement
-pnpm ingestion:sync -- --se --am --enrich    # Sénat uniquement
-
-# Linking amendements ↔ scrutins
-pnpm ingestion:sync -- --am --link           # Lier amendements aux scrutins
-pnpm ingestion:sync -- --am --link --reset   # Reset des liens existants puis re-link
-pnpm ingestion:sync -- --in --link           # Lier interventions aux scrutins
-```
-
-### Ingestion — smart-sync
-
-Synchronisation intelligente : ne sync que les sources modifiées depuis le dernier passage (via ETag/Last-Modified). Utilisé en production.
+Point d'entrée : `services/ingestion/src/cli.ts`. Six commandes ont un raccourci à la racine ; toutes les autres se lancent par `exec` :
 
 ```bash
-pnpm ingestion:smart-sync -- -a              # Tout synchroniser dans le bon ordre
-pnpm ingestion:smart-sync -- -a --force      # Forcer même si source inchangée
-pnpm ingestion:smart-sync -- -s              # Scrutins seulement
-pnpm ingestion:smart-sync -- --am            # Amendements seulement
-pnpm ingestion:smart-sync -- --do            # Dossiers seulement
-pnpm ingestion:smart-sync -- --in            # Interventions seulement
-pnpm ingestion:smart-sync -- --lo            # Lobbying seulement
-pnpm ingestion:smart-sync -- -a -l 100       # Tout, limité à 100 par type
+pnpm ingestion:sync ...              # = sync
+pnpm ingestion:smart-sync ...        # = smart-sync
+pnpm ingestion:backfill              # = backfill
+pnpm ingestion:status                # = status
+pnpm ingestion:calculate-stats ...   # = calculate-stats
+pnpm ingestion:schedule              # = schedule
+
+pnpm --filter @clair/ingestion check-quality
+pnpm --filter @clair/ingestion exec tsx src/cli.ts <commande> [options]
 ```
 
-### Ingestion — backfill
+Les options se passent directement (`pnpm ingestion:sync -p`) ou après `--` (`pnpm ingestion:sync -- -p`) : la CLI retire elle-même le `--` que pnpm transmet.
 
-```bash
-pnpm ingestion:backfill                      # Backfill complet (historique)
-```
+En production, la CLI tourne depuis le build : `node services/ingestion/dist/cli.js <commande>`.
 
 ---
 
-### Enrichissement IA
+### `smart-sync` : synchronisation par fraîcheur
 
-Génère des résumés accessibles via Mistral Small. Voir l'article [Enrichissement IA](Enrichissement-IA) pour le détail du contenu généré.
-
-```bash
-# Cascade complète : scrutins → dossiers → sujets → groupe-amendements → parlementaires
-pnpm --filter @clair/ingestion tsx src/cli.ts enrich-ia
-
-# Par entité
-pnpm --filter @clair/ingestion tsx src/cli.ts enrich-ia --scrutins
-pnpm --filter @clair/ingestion tsx src/cli.ts enrich-ia --dossiers
-pnpm --filter @clair/ingestion tsx src/cli.ts enrich-ia --sujets
-pnpm --filter @clair/ingestion tsx src/cli.ts enrich-ia --groupe-amendements
-pnpm --filter @clair/ingestion tsx src/cli.ts enrich-ia --parlementaires
-
-# Options
-# -l 100     → limiter à 100 entités
-# --dry-run  → simuler sans écrire
-# --force    → regénérer même si inchangé
-# -c 5       → 5 appels Mistral en parallèle
-```
-
----
-
-### Sujets parlementaires
+C'est la commande du batch nocturne. Son déroulé complet est décrit dans [L'orchestrateur d'ingestion](L'orchestrateur-d'ingestion).
 
 ```bash
-pnpm --filter @clair/ingestion tsx src/cli.ts generate-sujets
-pnpm --filter @clair/ingestion tsx src/cli.ts generate-sujets --reset    # Vider puis regénérer
-pnpm --filter @clair/ingestion tsx src/cli.ts generate-sujets --dry-run  # Stats sans modifier la DB
+pnpm ingestion:smart-sync -a                 # tout, dans l'ordre de production
+pnpm ingestion:smart-sync -a --force         # sans tenir compte des ETag / Last-Modified
+pnpm ingestion:smart-sync -a --skip-stats    # sans recalcul des statistiques
+pnpm ingestion:smart-sync -a -l 100          # limite par type de données
+pnpm ingestion:smart-sync --sources senat:agenda,senat:videos   # clés de sources explicites
 ```
 
----
+Sans `-a` ni `--sources`, la commande traite `assemblee_nationale:deputes` et `senat:senateurs`, plus les familles demandées : `-s` (scrutins), `--am` (amendements), `--do` (dossiers), `--in` (interventions), `--lo` (lobbying), `--co` (commissions), `--re` (réunions AN), `--seances-odj`, `--senat-histo`, `--senat-agenda`, `--senat-reunions`, `--senat-bureaux`, `--senat-dossier-commissions`, `--senat-videos`, `--an-videos`, `--candidatures`.
 
-### Linking — scrutins ↔ dossiers
+### `sync` : synchronisation manuelle d'un type de données
 
-Commandes de liaison avancées, utilisées ponctuellement ou après un backfill :
+Filtre de chambre : `--an` (Assemblée), `--se` (Sénat), rien pour les deux. Un seul type de données est traité par appel.
 
 ```bash
-pnpm --filter @clair/ingestion tsx src/cli.ts link-scrutins-dossiers       # Matching par titre (AN)
-pnpm --filter @clair/ingestion tsx src/cli.ts link-scrutins-tfidf          # TF-IDF cosine similarity
-pnpm --filter @clair/ingestion tsx src/cli.ts link-by-texte-numero         # Via texte_numero partagé
-pnpm --filter @clair/ingestion tsx src/cli.ts link-by-loi-titre            # Via titre de loi promulguée
-pnpm --filter @clair/ingestion tsx src/cli.ts link-amendements-dossiers    # Propagation dossier_id → amendements
+pnpm ingestion:sync                         # sans option : députés + sénateurs
+pnpm ingestion:sync -p                      # parlementaires
+pnpm ingestion:sync -p --an --legislature 16   # députés d'une législature passée (15, 16 ou 17)
+pnpm ingestion:sync -g                      # groupes politiques
+pnpm ingestion:sync -s                      # scrutins et votes
+pnpm ingestion:sync -s --an --legislature 16
+pnpm ingestion:sync -s --se --sessions 2006,2007   # scrutins du Sénat par sessions
+pnpm ingestion:sync --am                    # amendements
+pnpm ingestion:sync --do                    # dossiers législatifs
+pnpm ingestion:sync --in --se               # interventions du Sénat (deux dernières années par défaut)
+pnpm ingestion:sync --in --se --depuis-annee 2017 --rattrapage
+pnpm ingestion:sync --lo                    # lobbyistes et actions (HATVP)
+pnpm ingestion:sync --lo --no-actions       # lobbyistes sans les actions
+pnpm ingestion:sync --de                    # déclarations HATVP des parlementaires
+pnpm ingestion:sync --co                    # commissions et organes
+pnpm ingestion:sync --re                    # réunions et agenda
+pnpm ingestion:sync --seances-odj           # ordre du jour des séances publiques (AN)
+pnpm ingestion:sync -s -l 50                # limiter le nombre d'éléments
+pnpm ingestion:sync -f                      # synchronisation complète des députés et sénateurs
+
+# Rattachement scrutins ↔ amendements
+pnpm ingestion:sync --am --enrich           # scraping des pages de scrutin sans lien (--an / --se)
+pnpm ingestion:sync --am --enrich --an --only <idScrutin...>
+pnpm ingestion:sync --am --link             # rapprochement par numéro, contraint par le dossier
+pnpm ingestion:sync --am --link --reset     # efface les liens avant de les recréer
 ```
 
----
+> `sync --in` sans `--se` lit la source **DILA**, où plus rien n'est publié depuis janvier 2026. Les débats de l'Assemblée s'ingèrent désormais avec `sync-debats-an` (ou le `smart-sync`).
+>
+> L'aide de `--link` mentionne les interventions, mais seul `--am --link` est implémenté : `sync --in --link` relance une synchronisation des interventions. Le rattachement des débats aux scrutins se fait avec `link-debats-scrutins` et `link-debats-scrutins-senat`.
+
+Autres options de `sync` : `--dry-run`, `--reset`, `-c` (circonscriptions, avec `-p --an`), `--ameli` et `--texte-ids` (mode AMELI des amendements du Sénat).
+
+### `backfill`
+
+```bash
+pnpm ingestion:backfill
+```
+
+Synchronisation complète des **députés et sénateurs** uniquement (même chose que `sync -f`). Ce n'est pas un rechargement de tout l'historique : pour cela, voir la section suivante.
+
+### Rattrapage de l'historique
+
+Le batch nocturne ne lit que la législature courante de l'Assemblée et une fenêtre récente du Sénat. L'historique (chargé en production en juillet 2026) se rattrape par des commandes ponctuelles :
+
+```bash
+# Assemblée, législatures 15 et 16
+pnpm ingestion:sync -p --an --legislature 16
+pnpm ingestion:sync -s --an --legislature 16
+
+# Sénat : annuaire des anciens sénateurs AVANT les scrutins (les votes ont besoin du roster)
+pnpm --filter @clair/ingestion exec tsx src/cli.ts sync-senateurs-histo --depuis 2006-10-01
+pnpm ingestion:sync -s --se --sessions 2006,2007   # puis tranche par tranche
+
+# Relancer ensuite la synchronisation courante des parlementaires, puis les stats des législatures figées
+pnpm ingestion:sync -p
+pnpm ingestion:calculate-stats --include-frozen
+```
+
+Le backfill des législatures passées met à jour la `chambre` des personnes ayant siégé dans les deux assemblées ; la synchronisation courante `sync -p`, relancée en dernier, la rétablit.
 
 ### Statistiques
 
 ```bash
-pnpm ingestion:calculate-stats               # Tout recalculer (parlementaires + groupes)
-pnpm ingestion:calculate-stats -- --parlementaires-only   # Stats parlementaires uniquement
-pnpm ingestion:calculate-stats -- --groupes-only          # Stats groupes uniquement
-pnpm ingestion:calculate-stats -- -c assemblee            # Chambre spécifique (assemblee|senat)
+pnpm ingestion:calculate-stats                       # parlementaires puis groupes
+pnpm ingestion:calculate-stats --parlementaires-only
+pnpm ingestion:calculate-stats --groupes-only
+pnpm ingestion:calculate-stats -c assemblee          # ou senat
+pnpm ingestion:calculate-stats --include-frozen      # recalcule aussi les législatures passées
 ```
 
-Calcule : taux de présence, loyauté au groupe, alliances entre groupes, positions thématiques (radar chart).
+Calcule la présence, la présence aux scrutins solennels, la loyauté au groupe, la participation, les compteurs d'interventions et d'amendements, les stats de carrière, les stats par mandat, puis les stats de groupes, les alliances entre groupes et les positions par thématique. `reconcile-actif` réaligne `parlementaires.actif` sur l'existence d'un mandat en cours.
 
----
+### Enrichissement IA
 
-### Qualité des données
+Voir [Enrichissement IA](Enrichissement-IA).
 
 ```bash
-pnpm --filter @clair/ingestion check-quality                              # Invariants + seuils quantitatifs (exit 1 si KO)
-pnpm --filter @clair/ingestion tsx src/cli.ts check-ia-quality            # Détection d'inversions dans les résumés IA
-pnpm ingestion:status                                                      # Fraîcheur des sources (ETag, dernière sync)
+pnpm --filter @clair/ingestion exec tsx src/cli.ts enrich-ia                 # tout, en cascade
+pnpm --filter @clair/ingestion exec tsx src/cli.ts enrich-ia --scrutins      # ou --dossiers, --sujets,
+                                                                             # --groupe-amendements, --parlementaires
 ```
 
-### Qualité du code
+| Option | Effet |
+|---|---|
+| `-l, --limit <n>` | Nombre maximum d'entités **régénérées** (les entités inchangées ne comptent pas) |
+| `--dry-run` | Calcule sans écrire |
+| `--force` | Ignore le hash de contenu et régénère |
+| `--only <ids...>` | Cible des entités précises : id de scrutin, uid de dossier, slug de sujet ou de parlementaire |
+| `--rehash` | Recalcule et stocke le hash sans appeler le LLM (après un changement de formule de hash) |
+| `--random <n>` | Parlementaires : régénère un échantillon aléatoire de N fiches actives |
+| `--skip-recent-days <n>` | Avec `--random` : exclut les fiches rafraîchies depuis moins de N jours (défaut 3) |
+| `-c, --concurrency <n>` | Appels LLM en parallèle (défaut 3) |
+
+### Qualité
 
 ```bash
-pnpm lint             # Linter (ESLint)
-pnpm lint:fix         # Fix automatique
-pnpm type-check       # Vérification TypeScript
-pnpm test             # Tests unitaires (Vitest)
-pnpm test:e2e         # Tests E2E (Playwright)
-pnpm format           # Formatage (Prettier)
+pnpm --filter @clair/ingestion test                                        # tests unitaires
+pnpm --filter @clair/ingestion check-quality                               # contrôles de la base, code de sortie 1 si échec
+pnpm --filter @clair/ingestion exec tsx src/cli.ts check-ia-quality        # contrôles des résumés IA
+pnpm ingestion:status                                                      # fraîcheur des sources
 ```
+
+Détail des contrôles : [Qualité des données](Qualité-des-données).
+
+### Toutes les commandes
+
+| Commande | Rôle |
+|---|---|
+| `sync` | Synchronisation manuelle d'un type de données (voir plus haut) |
+| `smart-sync` | Synchronisation par fraîcheur, utilisée par le batch nocturne |
+| `sync-intraday` | Agenda du Sénat du jour et vidéos AN + Sénat (batch intraday) |
+| `backfill` | Synchronisation complète des députés et sénateurs |
+| `status` | Fraîcheur de chaque source |
+| `test` | Teste la connexion aux sources |
+| `schedule` | Planificateur `node-cron` dans le processus (option `-d` pour afficher les horaires sans exécuter). Non utilisé en production. |
+| `calculate-stats` | Statistiques des parlementaires et des groupes |
+| `reconcile-actif` | Réaligne `parlementaires.actif` sur « a un mandat en cours » |
+| `backfill-mandats` | Initialisation des mandats parlementaires multi-législatures (idempotent) |
+| `backfill-nature-vote` | Classe la nature des scrutins (`--force` pour tout reclasser) |
+| `sync-senateurs-histo` | Anciens sénateurs depuis l'open data ODSEN (`--depuis <date>`) |
+| `sync-debats-an` | Comptes rendus de séance de l'Assemblée (source syceron). Options : `--legislature` (défaut 17), `--max-seances`, `--repertoire`, `--reingerer` |
+| `sync-debats-commission` | Comptes rendus de commission de l'Assemblée (PDF). Options : `--depuis`, `--max-reunions`, `--seulement`, `--reingerer`, `--dry-run` |
+| `sync-avis-commission` | Avis de commission sur les amendements. Mêmes options que ci-dessus |
+| `sync-textes-articles` | Texte des articles des textes de l'Assemblée. Options : `--texte`, `--limit`, `--force`, `--dry-run` |
+| `sync-agenda-senat` | Agenda du Sénat sur une fenêtre (`--jours-avant`, défaut 45 ; `--jours-apres`, défaut 30) |
+| `sync-videos-an` | Vidéos de l'Assemblée (`--jours-avant <n>` pour remonter l'historique) |
+| `sync-videos-commission-senat` | Vidéos des réunions de commission du Sénat |
+| `sync-evenements` | Liste curée des événements institutionnels |
+| `sync-candidatures` | Candidatures depuis les fichiers du ministère (`--fichier` obligatoire, répétable ; `--scrutin`, `--simulation`, `--forcer-chute`) |
+| `link-debats-scrutins` | Rattache les débats de l'Assemblée aux scrutins (`--legislature`, `--refaire-tout`, `--dry-run`, `--sortie`) |
+| `link-debats-scrutins-senat` | Rattache les débats du Sénat aux scrutins (`--depuis-annee`, défaut 2024 ; `--remplacer-journees`, `--refaire-tout`, `--dry-run`) |
+| `segmenter-debats-senat` | Situe les interventions du Sénat dans la structure du débat (`--depuis-annee`, défaut 2024) |
+| `link-interventions-dossiers` | Rattache les prises de parole à leur dossier |
+| `link-scrutins-dossiers` | Scrutins AN orphelins → dossiers, par le titre |
+| `link-scrutins-tfidf` | Scrutins orphelins → dossiers, par similarité TF-IDF des titres |
+| `link-by-texte-numero` | Scrutins orphelins → dossiers, par numéro de texte partagé |
+| `link-by-loi-titre` | Scrutins orphelins → dossiers, par titre de la loi promulguée |
+| `link-amendements-dossiers` | Propage le dossier des scrutins vers leurs amendements |
+| `unlink-wrong-legislature` | Supprime les liens scrutin AN → dossier d'une autre législature |
+| `generate-sujets` | Génère les sujets (`--reset`, `--dry-run`) |
+| `relabel-sujets` | Recalcule le libellé des sujets restés sur un identifiant technique |
+| `reslug-sujets` | Recalcule leur slug. **Change les URL publiques** : purger ensuite le cache Redis (`sujets:*`, `sitemap:*`) |
+| `generate-sujet-links` | Liens « construction » des sujets (`--no-validate`, `--dry-run`) |
+| `generate-sujet-context` | Liens « contexte » des sujets (`--incremental`, `-l`, `-c`, `--dry-run`) |
+| `enrich-ia` | Enrichissement IA |
+| `check-quality` | Contrôles de qualité de la base |
+| `check-ia-quality` | Contrôles des résumés IA |

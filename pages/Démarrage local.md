@@ -1,0 +1,52 @@
+### Prérequis
+
+- **Node.js 20** (minimum imposé par le `package.json` racine). Node 18 ne suffit pas : la CLI d'ingestion plante au chargement de `undici`.
+- **pnpm 8** (`packageManager: pnpm@8.15.0`)
+- **Docker** et Docker Compose, pour PostgreSQL et Redis
+- Facultatif : **poppler-utils** (commande `pdftotext`), seulement pour ingérer les comptes rendus de réunion de commission de l'Assemblée, publiés en PDF
+
+### Installation
+
+```bash
+pnpm install
+
+# Variables d'environnement : un seul fichier à la racine...
+cp .env.example .env
+# ...rendu visible depuis les deux paquets qui le lisent. L'API et la CLI
+# chargent `.env` depuis leur propre dossier (dotenv), et Prisma lit apps/api/.env.
+ln -s ../../.env apps/api/.env
+ln -s ../../.env services/ingestion/.env
+
+pnpm docker:up        # PostgreSQL 16 (port 5432) + Redis 7 (port 6379)
+pnpm db:generate      # client Prisma
+pnpm db:push          # crée le schéma dans la base locale
+pnpm dev              # web sur :3000, API sur :3001
+```
+
+Les valeurs par défaut de `.env.example` pointent déjà vers les conteneurs locaux (`postgresql://clair:clair_dev@localhost:5432/clair`, `redis://localhost:6379`). Le frontend n'a besoin d'aucune variable en local : `NEXT_PUBLIC_API_URL` vaut `http://localhost:3001` par défaut.
+
+> **`db push` et non `migrate`** : l'historique de migrations du dépôt n'est pas rejouable sur une base vierge (la migration `20260313_add_sujets` référence une table créée par une migration ultérieure). Pour toute base neuve, locale ou de CI, le schéma s'applique avec `db push`. Voir [BDD Prisma](BDD-Prisma).
+
+### Remplir la base
+
+La base est vide après `db push`. Deux possibilités :
+
+```bash
+# 1. Jeu de données de test minimal (apps/api/prisma/seed.ts)
+pnpm db:seed
+
+# 2. Données réelles, depuis les sources publiques
+pnpm --filter @clair/ingestion build     # le README demande un premier build avant toute synchro
+pnpm ingestion:smart-sync -a             # tout, dans l'ordre de production
+```
+
+La synchronisation complète écrit des millions de lignes (voir la volumétrie dans [BDD Prisma](BDD-Prisma)) ; en production, son processus Node tourne avec 6 Go de tas (`--max-old-space-size=6144`). Pour démarrer plus petit, les commandes `sync` ciblées acceptent une limite, par exemple `pnpm ingestion:sync -p` (parlementaires) puis `pnpm ingestion:sync -s -l 50` (50 scrutins). Voir [Commandes CLI](Commandes-CLI).
+
+Sans `MISTRAL_API_KEY`, l'enrichissement IA est sauté avec un avertissement ; le reste de la synchronisation fonctionne.
+
+### Vérifier
+
+- API : `http://localhost:3001/health`
+- Documentation de l'API : `http://localhost:3001/docs`
+- Site : `http://localhost:3000`
+- Qualité des données : `pnpm --filter @clair/ingestion check-quality` (voir [Qualité des données](Qualité-des-données))

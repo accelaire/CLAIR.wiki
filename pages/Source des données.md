@@ -1,27 +1,72 @@
-Le service d'ingestion de CLAIR est un pipeline CLI qui agrège les données parlementaires françaises depuis plusieurs sources gouvernementales officielles
+Toutes les données de CLAIR viennent de sources publiques. Aucune n'exige de clé d'API, à l'exception des deux services d'IA (Mistral, Tavily). Chaque source a un client dédié dans `services/ingestion/src/sources/`.
 
-### Origine
+### Sources suivies (table `source_states`)
 
-| Source | Données | Format |
-|--------|---------|--------|
-| [Assemblée Nationale Open Data](https://data.assemblee-nationale.fr) | Députés, groupes, scrutins, votes, amendements, dossiers | ZIP/JSON |
-| [Sénat Open Data](https://data.senat.fr) | Sénateurs, groupes, scrutins, votes, amendements, dossiers (DOSLEG) | JSON API + HTML |
-| [HATVP](https://www.hatvp.fr/open-data) | Représentants d'intérêts, actions de lobbying, secteurs | CSV |
-| [DILA](https://echanges.dila.gouv.fr) | Comptes rendus intégraux des débats (interventions) | TAR/XML |
-Chaque source utilise un client dédié capable de télécharger les fichiers (ZIP, JSON, CSV ou XML), de les parser et de les transformer en format Prisma pour l'insertion en base PostgreSQL.
+Chaque source est identifiée par une clé `organisme:type`, définie dans `services/ingestion/src/utils/source-freshness.ts` et reprise comme clé dans la table `source_states`. Les 22 premières lignes du tableau sont lues par le batch nocturne, dans l'ordre donné sur la page [L'orchestrateur d'ingestion](L'orchestrateur-d'ingestion). « Toujours » signifie que la source n'expose aucun en-tête exploitable (`ETag`, `Last-Modified`) et qu'elle est donc relue à chaque passage.
 
-### Qualité
+| Clé | Ressource | Format | Ce qui est ingéré |
+|---|---|---|---|
+| `assemblee_nationale:commissions` | [data.assemblee-nationale.fr](https://data.assemblee-nationale.fr), `AMO10_deputes_actifs_mandats_actifs_organes.json.zip` | ZIP / JSON | Organes : commissions, délégations, offices, missions, groupes d'études et d'amitié… |
+| `assemblee_nationale:deputes` | même archive AMO10 | ZIP / JSON | Députés, mandats, groupes politiques, circonscriptions |
+| `assemblee_nationale:scrutins` | `Scrutins.json.zip` | ZIP / JSON | Scrutins publics et votes nominatifs |
+| `assemblee_nationale:amendements` | `Amendements.json.zip` | ZIP / JSON | Amendements, auteurs, cosignataires |
+| `assemblee_nationale:dossiers` | `Dossiers_Legislatifs.json.zip` | ZIP / JSON | Dossiers législatifs, actes, saisines de commissions |
+| `assemblee_nationale:interventions` | `syseron.xml.zip` (comptes rendus de séance) | ZIP / XML | Prises de parole en séance, situées dans le débat (article, amendements nommés, orateur) |
+| `assemblee_nationale:reunions` | `Agenda.json.zip` | ZIP / JSON | Agenda : réunions de commission et séances |
+| `assemblee_nationale:seances_odj` | `seances_publique_excel.csv` | CSV | Ordre du jour des séances publiques |
+| `assemblee_nationale:videos` | [videos.assemblee-nationale.fr](https://videos.assemblee-nationale.fr) | HTML | Liens vers les vidéos des séances et réunions |
+| `senat:senateurs` | [senat.fr/api-senat/senateurs.json](https://www.senat.fr/api-senat/senateurs.json) | JSON | Sénateurs en exercice, groupes, commissions |
+| `senat:senateurs_histo` | [data.senat.fr](https://data.senat.fr) ODSEN (`ODSEN_ELUSEN.csv` et fichiers associés) | CSV | Anciens sénateurs, mandats clos, groupe d'époque |
+| `senat:bureaux` | pages commissions de senat.fr | HTML (toujours) | Fonctions au bureau des commissions (président, vice-président…) |
+| `senat:scrutins` | pages `scrutin-public` de senat.fr, `dosleg.zip` de data.senat.fr | HTML + dump SQL | Scrutins publics et votes nominatifs |
+| `senat:amendements` | `ameli.zip` de data.senat.fr, puis un CSV par texte sur senat.fr | ZIP + CSV | Amendements et cosignataires |
+| `senat:dossiers` | `dosleg.zip` de data.senat.fr | ZIP (dump SQL) | Dossiers législatifs |
+| `senat:interventions` | `cri.zip` de data.senat.fr et comptes rendus HTML de senat.fr | ZIP + HTML | Prises de parole en séance |
+| `senat:agenda` | API agenda de senat.fr (`/api/v1/agenda/events`) | JSON | Séances publiques et réunions de commission |
+| `senat:reunions` | comptes rendus de commission sur senat.fr | HTML (toujours) | Comptes rendus rattachés aux réunions, sénateurs cités |
+| `senat:dossier_commissions` | pages dossier législatif de senat.fr | HTML (toujours) | Commissions saisies des dossiers du Sénat |
+| `senat:videos` | [videos.senat.fr](https://videos.senat.fr) | HTML (toujours) | Liens vers les vidéos des séances et réunions |
+| `hatvp:lobbyistes` | [hatvp.fr](https://www.hatvp.fr/agora/opendata/csv/Vues_Separees_CSV.zip), répertoire des représentants d'intérêts | ZIP / CSV | Représentants d'intérêts, actions déclarées, secteurs |
+| `interieur:candidatures` | [data.gouv.fr](https://www.data.gouv.fr), jeu « élections sénatoriales 2026, candidatures » publié par le ministère de l'Intérieur | XLSX (toujours) | Listes et candidats aux sénatoriales 2026 |
+| `dila:interventions` | [echanges.dila.gouv.fr](https://echanges.dila.gouv.fr/OPENDATA/Debats/AN/) | TAR / XML | Ancienne source des débats de l'Assemblée. **Plus rien n'y est publié depuis janvier 2026** ; elle est sortie du batch nocturne et n'est plus lisible que par la commande manuelle `sync --in`. |
 
-Le pipeline d'ingestion intègre un système de validation à 3 niveaux :
+Le batch nocturne ne lit que la **législature courante** de l'Assemblée (17e) et une **fenêtre récente** des sessions du Sénat. L'historique (15e et 16e législatures, Sénat depuis la session 2006) a été chargé par des commandes ponctuelles et ne bouge plus ; voir [Commandes CLI](Commandes-CLI).
 
-1. **Invariants** (tolérance zéro) : votes orphelins, scrutins sans votes, doublons, parlementaires sans groupe
-2. **Seuils quantitatifs** : nombre minimum d'entités, taux de liaison attendus (AN 88%, Sénat 97%, dossiers 60%)
-3. **Intégrité multi-amendements** : vérification croisée entre titres de scrutins et amendements liés
+### Sources lues par le batch sans suivi de fraîcheur
 
-```bash
-# Lancer les checks de qualité (après toute modification du pipeline)
-pnpm --filter @clair/ingestion test
-pnpm --filter @clair/ingestion check-quality
-```
+| Source | Ressource | Usage |
+|---|---|---|
+| HATVP, déclarations | [hatvp.fr/livraison/opendata/liste.csv](https://www.hatvp.fr/livraison/opendata/liste.csv) | Déclarations d'intérêts et de patrimoine des parlementaires. Relue à chaque batch où au moins une source a changé. |
+| Assemblée, pages de scrutin | `assemblee-nationale.fr/dyn/<législature>/scrutins/<uid>` | Scraping des scrutins des 30 derniers jours encore sans amendement rattaché, pour relier scrutin et amendements. |
+| Sénat, pages de scrutin | `senat.fr/scrutin-public/...` | Même rôle côté Sénat. |
+| Assemblée, comptes rendus de commission | page de notice `assemblee-nationale.fr/dyn/docs/<ref>.html`, puis le PDF qu'elle référence (lu avec `pdftotext`) | Débats de commission et avis de commission sur les amendements, pour les réunions des 60 derniers jours. |
+| Wikipedia FR et Wikidata | API MediaWiki de fr.wikipedia.org et wikidata.org | Biographie et faits datés, en entrée des fiches parlementaires générées par IA. |
+| Tavily | api.tavily.com, recherche restreinte au domaine vie-publique.fr | Trouver la page vie-publique.fr d'un sujet (liens « contexte »). |
+| Mistral | api.mistral.ai | Génération des résumés (`mistral-small-latest`) et embeddings (`mistral-embed`). Voir [Enrichissement IA](Enrichissement-IA). |
 
-> **Règle** : après toute modification du code d'ingestion, d'enrichissement ou de linking, toujours valider avec ces deux commandes avant de merger.
+### Sources utilisées seulement par des commandes manuelles
+
+| Source | Commande | Usage |
+|---|---|---|
+| Assemblée, textes législatifs (`assemblee-nationale.fr/dyn/opendata/<texteRef>.html`) | `sync-textes-articles` | Texte des articles, fourni au modèle pour les résumés de scrutins |
+| Sénat, index des débats (`debats.zip` de data.senat.fr) | `segmenter-debats-senat`, `link-debats-scrutins-senat` | Situer les prises de parole du Sénat dans la structure du débat |
+
+### Source lue à la demande par l'API
+
+L'onglet presse d'un sujet (`GET /api/v1/sujets/:slug/presse`) interroge le flux RSS de Google News au moment de la requête ; le résultat est mis en cache 3 h (15 min s'il est vide). Rien n'est stocké en base.
+
+### Identifiants de la source
+
+Les identifiants des sources sont conservés pour permettre de remonter à l'original :
+
+| Donnée | Colonne | Exemple |
+|---|---|---|
+| Député | `parlementaires.source_id` | `PA123456` |
+| Sénateur | `parlementaires.source_id` (matricule) | `14133K` |
+| Dossier législatif | `dossiers_legislatifs.uid` | `DLR5L17N50168` |
+| Amendement | `amendements.uid` (tel que publié) et `uid_canonique` (clé de dédoublonnage) | |
+| Organe AN | `commissions.uid` | `PO59048` |
+| Intervention AN | `interventions.source_uid` (`id_syceron` du paragraphe) | |
+| Lobbyiste | `lobbyistes.identifiant_national` (SIREN, RNA…) | |
+
+Le contenu brut reçu de la source est conservé dans les colonnes `source_data` (JSON) de `parlementaires`, `mandats_parlementaires`, `dossiers_legislatifs`, `scrutins` et `lobbyistes`.
