@@ -44,6 +44,17 @@ Le batch nocturne ne lit que la **législature courante** de l'Assemblée (17e) 
 | Tavily | api.tavily.com, recherche restreinte au domaine vie-publique.fr | Trouver la page vie-publique.fr d'un sujet (liens « contexte »). |
 | Mistral | api.mistral.ai | Génération des résumés (`mistral-small-latest`) et embeddings (`mistral-embed`). Voir [Enrichissement IA](Enrichissement-IA). |
 
+### Élections sénatoriales 2026
+
+| Source | Ressource | Commande | Usage |
+|---|---|---|---|
+| Ministère de l'Intérieur, candidatures | data.gouv.fr (CSV, XLSX pour les éditions antérieures) | batch nocturne (`interieur:candidatures`) ou `sync-candidatures` | Listes et candidats |
+| Ministère de l'Intérieur, résultats | [resultats-elections.interieur.gouv.fr/Senatoriales2026/](https://www.resultats-elections.interieur.gouv.fr/Senatoriales2026/) (HTML ; l'adresse distingue la casse) | `sync-resultats-senatoriales`, lancée à la main, toutes les 5 minutes le soir du scrutin | Participation par tour, voix, sièges, élus |
+| Répertoire national des élus | [data.gouv.fr](https://www.data.gouv.fr/datasets/5c34c4d1634f4173183a64f1/), republié chaque trimestre (CSV) | `sync-mandats-locaux` | Mandats locaux des candidats titulaires |
+| Résultats des sénatoriales 2020 et 2023 | data.gouv.fr | `generer-reference-hemicycle` | Composition du Sénat par nuance avant le scrutin, figée dans `apps/api/src/modules/senatoriales/hemicycle-reference.json` |
+
+Les résultats et les mandats locaux ne font partie d'aucun batch planifié.
+
 ### Sources utilisées seulement par des commandes manuelles
 
 | Source | Commande | Usage |

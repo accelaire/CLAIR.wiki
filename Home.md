@@ -63,7 +63,7 @@ La plateforme n'a **ni comptes utilisateurs, ni authentification** : l'API est p
 | `/commissions`, `/commissions/[slug]` | Commissions et organes |
 | `/agenda`, `/reunions/[uid]` | Agenda parlementaire, réunions et séances |
 | `/lobbying`, `/lobbying/[id]`, `/lobbying/actions` | Représentants d'intérêts et actions déclarées (HATVP) |
-| `/senatoriales-2026`, `/senatoriales-2026/[departement]`, `/senatoriales-2026/graphiques/[slug]` | Élections sénatoriales 2026 |
+| `/senatoriales-2026`, `/senatoriales-2026/[departement]`, `/senatoriales-2026/graphiques/[slug]` | Élections sénatoriales 2026 : bilan des sortants, candidats, résultats |
 | `/classements` | Classements des parlementaires |
 | `/explorateur` | Explorateur de données |
 | `/recherche` | Recherche globale |

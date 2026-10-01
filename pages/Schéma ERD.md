@@ -1,4 +1,4 @@
-Diagrammes entité-relation de la base de production, générés à partir de [`apps/api/prisma/schema.prisma`](https://github.com/accelaire/CLAIR/blob/master/apps/api/prisma/schema.prisma) (état du 25 septembre 2026, après la suppression de la table `promesses`). Ils utilisent les **noms SQL** des tables et colonnes, ceux qu'on écrit dans une requête. Le catalogue commenté des tables est sur la page [BDD Prisma](BDD-Prisma).
+Diagrammes entité-relation de la base de production, générés à partir de [`apps/api/prisma/schema.prisma`](https://github.com/accelaire/CLAIR/blob/master/apps/api/prisma/schema.prisma) (état du 1er octobre 2026). Ils utilisent les **noms SQL** des tables et colonnes, ceux qu'on écrit dans une requête. Le catalogue commenté des tables est sur la page [BDD Prisma](BDD-Prisma).
 
 GitHub affiche les blocs [Mermaid](https://mermaid.js.org/syntax/entityRelationshipDiagram.html) directement ; le bouton en haut à droite de chaque diagramme permet de l'agrandir.
 
@@ -6,12 +6,13 @@ GitHub affiche les blocs [Mermaid](https://mermaid.js.org/syntax/entityRelations
 
 ### Vue d'ensemble
 
-Les 46 relations entre tables, sans les colonnes. Les quatre tables sans relation (`evenements_institutionnels`, `source_states`, `sync_logs`, `feedbacks`) n'y figurent pas.
+Les 49 relations entre tables, sans les colonnes. Les cinq tables sans clé étrangère (`evenements_institutionnels`, `candidats_mandats_locaux`, `source_states`, `sync_logs`, `feedbacks`) n'y figurent pas ; elles sont détaillées plus bas.
 
 ```mermaid
 erDiagram
     groupes_politiques |o--o{ parlementaires : ""
     circonscriptions |o--o{ parlementaires : ""
+    parlementaires ||--o{ parlementaires_identifiants : ""
     parlementaires ||--o{ mandats_parlementaires : ""
     groupes_politiques |o--o{ mandats_parlementaires : ""
     circonscriptions |o--o{ mandats_parlementaires : ""
@@ -27,6 +28,8 @@ erDiagram
     circonscriptions ||--o{ candidatures_listes : ""
     candidatures_listes ||--o{ candidatures : ""
     parlementaires |o--o{ candidatures : ""
+    circonscriptions ||--o{ resultats_tours : ""
+    circonscriptions ||--o{ resultats_listes : ""
     sujets |o--o{ dossiers_legislatifs : ""
     dossiers_legislatifs ||--o{ dossier_commissions : ""
     commissions ||--o{ dossier_commissions : ""
@@ -107,6 +110,13 @@ erDiagram
         jsonb source_data  "nullable"
         timestamp created_at
         timestamp updated_at
+    }
+    parlementaires_identifiants {
+        text id PK
+        text personne_id FK
+        text chambre
+        text source_id
+        timestamp created_at
     }
     mandats_parlementaires {
         text id PK
@@ -220,6 +230,7 @@ erDiagram
     }
     groupes_politiques |o--o{ parlementaires : "groupe_id"
     circonscriptions |o--o{ parlementaires : "circonscription_id"
+    parlementaires ||--o{ parlementaires_identifiants : "personne_id"
     parlementaires ||--o{ mandats_parlementaires : "personne_id"
     groupes_politiques |o--o{ mandats_parlementaires : "groupe_id"
     circonscriptions |o--o{ mandats_parlementaires : "circonscription_id"
@@ -604,7 +615,7 @@ erDiagram
     secteurs ||--o{ actions_secteurs : "secteur_id"
 ```
 
-### Élections sénatoriales
+### Élections sénatoriales : candidatures et résultats
 
 ```mermaid
 erDiagram
@@ -642,12 +653,59 @@ erDiagram
         timestamp created_at
         timestamp updated_at
     }
+    resultats_tours {
+        text id PK
+        text scrutin
+        text circonscription_id FK
+        int tour
+        int inscrits
+        int votants
+        int abstentions
+        int blancs
+        int nuls
+        int exprimes
+        text source_url
+        timestamp publie_a
+        timestamp verifie_a
+        timestamp created_at
+        timestamp updated_at
+    }
+    resultats_listes {
+        text id PK
+        text scrutin
+        text circonscription_id FK
+        int tour
+        text liste_source_uid
+        int voix
+        float pct_inscrits  "nullable"
+        float pct_exprimes  "nullable"
+        int sieges  "nullable"
+        bool elu  "nullable"
+        text libelle_source
+        text nuance_source  "nullable"
+        timestamp created_at
+        timestamp updated_at
+    }
+    candidats_mandats_locaux {
+        text id PK
+        text scrutin
+        text nom
+        text prenom
+        timestamp date_naissance
+        jsonb mandats
+        text confiance
+        timestamp source_date
+        timestamp created_at
+        timestamp updated_at
+    }
     circonscriptions |o--o{ parlementaires : "circonscription_id"
     parlementaires ||--o{ mandats_parlementaires : "personne_id"
     circonscriptions |o--o{ mandats_parlementaires : "circonscription_id"
     circonscriptions ||--o{ candidatures_listes : "circonscription_id"
     candidatures_listes ||--o{ candidatures : "liste_id"
     parlementaires |o--o{ candidatures : "personne_id"
+    circonscriptions ||--o{ resultats_tours : "circonscription_id"
+    circonscriptions ||--o{ resultats_listes : "circonscription_id"
 ```
 
 ### Tables techniques
@@ -701,7 +759,7 @@ Plusieurs rapprochements se font par des identifiants de la source, sans contrai
 
 | Colonne | Correspond à | Remarque |
 |---|---|---|
-| `amendements.auteur_ref` | `parlementaires.source_id` | Identifiant d'acteur AN (`PA…`) ; `parlementaire_id` en est la résolution |
+| `amendements.auteur_ref` | `parlementaires.source_id`, ou `parlementaires_identifiants.source_id` pour un député devenu sénateur | Identifiant d'acteur AN (`PA…`) ; `parlementaire_id` en est la résolution |
 | `amendements.texte_ref` + `amendements.article_vise` | `textes_articles.texte_ref` + `textes_articles.numero` | Version du texte et article visé (clé unique de `textes_articles`) |
 | `mandats.organe_ref` | `commissions.uid` | Organe AN (`PO…`) ; `commission_id` en est la résolution |
 | `reunions.organe_ref` | `commissions.organe_ref` | Conservé même quand la commission n'est pas résolue |
@@ -710,3 +768,5 @@ Plusieurs rapprochements se font par des identifiants de la source, sans contrai
 | `interventions.amendements_vises` | `amendements.numero` | Numéros d'amendement nommés dans le paragraphe |
 | `interventions.texte_numero`, `scrutins.texte_numero` | numéro de dépôt du texte | `interventions.dossier_id` en est la résolution |
 | `avis_commission.numero` | `amendements.numero` | `amendement_id` en est la résolution, quand elle réussit |
+| `resultats_listes.liste_source_uid` | `candidatures_listes.source_uid` | Volontairement sans clé étrangère : l'ingestion des candidatures remplace tout le scrutin et change les `id`, une clé étrangère ferait effacer les résultats |
+| `candidats_mandats_locaux` (`scrutin`, `nom`, `prenom`, `date_naissance`) | `candidatures` (même identité) | Clé d'identité qui survit au remplacement nocturne des candidatures |

@@ -13,7 +13,7 @@ Toutes les routes métier sont sous le préfixe `/api/v1`. La documentation Swag
 
 | Préfixe | Routes |
 |---|---|
-| `/parlementaires`, `/deputes`, `/senateurs` | `/`, `/groupes`, `/legislatures`, `/sessions`, `/historique-carriere`, `/compare`, `/:slug`, `/:slug/stats`, `/:slug/rank`, `/:slug/votes`, `/:slug/amendements`, `/:slug/interventions`. Mêmes routes sur les trois préfixes : `/deputes` et `/senateurs` sont restreints à une chambre. |
+| `/parlementaires`, `/deputes`, `/senateurs` | `/`, `/groupes`, `/legislatures`, `/sessions`, `/historique-carriere`, `/compare`, `/:slug`, `/:slug/stats`, `/:slug/rank`, `/:slug/votes`, `/:slug/amendements`, `/:slug/interventions`. Mêmes routes sur les trois préfixes : `/deputes` et `/senateurs` sont restreints à une chambre. Pour une personne passée par les deux chambres, `/:slug/votes`, `/:slug/amendements` et `/:slug/interventions` acceptent `?chambre=assemblee` ou `senat`. |
 | `/groupes` | `/`, `/:chambre/:slug`, `/:chambre/:slug/stats`, `/:chambre/:slug/votes`, `/:chambre/:slug/alliances`, `/:chambre/:slug/thematiques`, `/:chambre/matrice-alliances` |
 | `/scrutins` | `/`, `/tags`, `/annees`, `/periodes`, `/importants`, `/:numero`, `/:numero/votes`, `/:numero/interventions`, `/interventions/:id` |
 | `/dossiers` | `/`, `/filters`, `/trending`, `/:uid`, `/:uid/chronologie`, `/:uid/scrutins`, `/:uid/amendements` |
@@ -21,7 +21,7 @@ Toutes les routes métier sont sous le préfixe `/api/v1`. La documentation Swag
 | `/commissions` | `/`, `/:slug`, `/:slug/reunions`, `/:slug/dossiers` |
 | `/agenda` | `/`, `/evenements`, `/:uid`, `/:uid/debat` |
 | `/lobbying` | `/`, `/secteurs`, `/stats`, `/actions`, `/actions/recent`, `/:id`, `/:id/actions` |
-| `/senatoriales` | `/2026`, `/2026/sortants`, `/2026/candidats` |
+| `/senatoriales` | `/2026`, `/2026/sortants`, `/2026/candidats`, `/2026/resultats`, `/2026/resultats/:departement`, `/2026/elus`, `/2026/elus/:slug` (fiches provisoires des élus avant leur prise de fonction) |
 | `/search` | `/`, `/suggest` |
 | `/analytics` | `/stats`, `/groupes`, `/voting-trends`, `/top-deputes`, `/lobbying-sectors`, `/scrutins`, `/dissidents`, `/themes`, `/controverses`, `/lobbying-top` |
 | `/homepage` | `GET /` ; `POST /warm` (réservé au trafic interne) |
@@ -63,13 +63,17 @@ Chaque route met sa réponse en cache avec une durée de vie propre :
 | Groupes | 1 h ou 12 h selon la route |
 | Commissions | 12 h ; 1 h pour ce qui dépend des réunions |
 | Agenda | 1 h |
-| Sénatoriales | 1 h |
+| Sénatoriales | 1 h ; résultats : 1 min |
 | Lobbying, analytics | 12 h |
 | Sitemap | 24 h |
 
 Le batch nocturne ne reconstruit que la page d'accueil (voir [L'orchestrateur d'ingestion](L'orchestrateur-d'ingestion#5-cache-de-la-page-daccueil)) ; les autres entrées expirent d'elles-mêmes. Après une correction massive de données, il faut purger les clés concernées dans Redis pour qu'elle soit visible immédiatement.
 
 Au démarrage en production, l'API préchauffe séquentiellement quelques routes : page d'accueil, premières pages de députés, sénateurs et scrutins, groupes, statistiques et secteurs du lobbying.
+
+### Données non exposées
+
+Quelques tables et colonnes ne sortent par aucune route (texte des articles, cosignataires d'un amendement, colonnes techniques, dates de naissance des candidats…). La liste exacte, mesurée sur toutes les routes, est sur la page [BDD Prisma](BDD-Prisma#ce-que-lapi-nexpose-pas).
 
 ### Autres comportements
 
@@ -80,4 +84,4 @@ Au démarrage en production, l'API préchauffe séquentiellement quelques routes
 
 ### Variables d'environnement lues par l'API
 
-`DATABASE_URL`, `REDIS_URL`, `PORT` (défaut 3001), `HOST` (défaut `0.0.0.0`), `NODE_ENV`, `LOG_LEVEL`, `API_URL` (URL annoncée dans Swagger), `CORS_ORIGIN`, `CLAIR_INTERNAL_SECRET`, `FEEDBACK_DISCORD_WEBHOOK_URL`, `PUBLIC_APP_URL` (lien vers le site dans la notification de retour).
+`DATABASE_URL`, `REDIS_URL`, `PORT` (défaut 3001), `HOST` (défaut `0.0.0.0`), `NODE_ENV`, `LOG_LEVEL`, `API_URL` (URL annoncée dans Swagger), `CORS_ORIGIN`, `CLAIR_INTERNAL_SECRET`, `FEEDBACK_DISCORD_WEBHOOK_URL`, `PUBLIC_APP_URL` (lien vers le site dans la notification de retour), et `SENATORIALES_HORLOGE` (rejouer une soirée électorale à une heure simulée, ignorée en production).

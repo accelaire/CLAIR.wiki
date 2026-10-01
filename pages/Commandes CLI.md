@@ -209,6 +209,10 @@ Détail des contrôles : [Qualité des données](Qualité-des-données).
 | `sync-videos-commission-senat` | Vidéos des réunions de commission du Sénat |
 | `sync-evenements` | Liste curée des événements institutionnels |
 | `sync-candidatures` | Candidatures depuis les fichiers du ministère (`--fichier` obligatoire, répétable ; `--scrutin`, `--simulation`, `--forcer-chute`) |
+| `sync-resultats-senatoriales` | Résultats lus sur le site du ministère (`--departement`, `--a-blanc` pour lire sans écrire, `--boucle <secondes>` pour relancer en continu, `--dossier-local` pour un site simulé). Sort en erreur sur une page 404 |
+| `sync-mandats-locaux` | Mandats locaux des candidats depuis le Répertoire national des élus (`--simulation`, `--dossier-local`) |
+| `generer-reference-hemicycle` | Composition du Sénat par nuance à l'élection précédente de chaque série (`--sortie <fichier>` obligatoire) |
+| `simuler-soiree-senatoriales` | Fabrique un faux site de résultats, aux chiffres **fictifs**, pour tester la chaîne en local (`--etape matin|midi|soir|complet`, `--dossier`) |
 | `link-debats-scrutins` | Rattache les débats de l'Assemblée aux scrutins (`--legislature`, `--refaire-tout`, `--dry-run`, `--sortie`) |
 | `link-debats-scrutins-senat` | Rattache les débats du Sénat aux scrutins (`--depuis-annee`, défaut 2024 ; `--remplacer-journees`, `--refaire-tout`, `--dry-run`) |
 | `segmenter-debats-senat` | Situe les interventions du Sénat dans la structure du débat (`--depuis-annee`, défaut 2024) |

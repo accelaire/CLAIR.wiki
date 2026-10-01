@@ -1,6 +1,6 @@
 La base est une base **PostgreSQL** décrite par un seul fichier : [`apps/api/prisma/schema.prisma`](https://github.com/accelaire/CLAIR/blob/master/apps/api/prisma/schema.prisma). C'est la source de vérité ; cette page en donne une lecture d'ensemble. Les diagrammes sont sur la page [Schéma ERD](Schéma-ERD).
 
-Le schéma compte **35 modèles**, soit 35 tables, plus 2 tables de jointure créées implicitement par Prisma. Il n'y a ni comptes utilisateurs, ni tables d'authentification.
+Le schéma compte **39 modèles**, soit 39 tables, plus 2 tables de jointure créées implicitement par Prisma. Il n'y a ni comptes utilisateurs, ni tables d'authentification. La base de production ne contient aucune autre table que celles-ci (vérifié le 1er octobre 2026, hors la table `_prisma_migrations` de Prisma).
 
 ### Conventions
 
@@ -15,6 +15,8 @@ Le schéma compte **35 modèles**, soit 35 tables, plus 2 tables de jointure cr�
 ### Points de modélisation à connaître
 
 **Une personne, plusieurs mandats.** Il n'y a pas de table « députés » ni « sénateurs » : `parlementaires` contient des **personnes**, et `mandats_parlementaires` leurs **sièges** (une ligne par législature à l'Assemblée, par mandature au Sénat). Une personne peut avoir été députée puis sénatrice.
+
+**Changement de chambre.** `parlementaires.chambre` et `parlementaires.source_id` désignent la chambre de la fiche et son identifiant dans cette chambre (`PA…` à l'Assemblée, matricule au Sénat). Quand un député est élu sénateur, sa fiche est conservée et passe au Sénat avec son matricule ; son identifiant de l'Assemblée est gardé dans `parlementaires_identifiants`, pour que les données de l'Assemblée publiées après son départ retrouvent leur auteur.
 
 **Le groupe politique appartient au mandat, pas à la personne.** Le groupe, la circonscription et la série sénatoriale d'une période sont sur `mandats_parlementaires`. `parlementaires.groupe_id` ne porte que le groupe **actuel** : l'utiliser pour un vote passé l'attribuerait au mauvais groupe. Pour situer un vote, prendre le mandat de la même législature que le scrutin (Assemblée) ou dont la période contient sa date (Sénat).
 
@@ -35,76 +37,87 @@ Le schéma compte **35 modèles**, soit 35 tables, plus 2 tables de jointure cr�
 
 **Sujets.** Un sujet regroupe les dossiers de l'Assemblée et du Sénat qui portent sur le même texte (`dossiers_legislatifs.sujet_id`).
 
+**Élections sénatoriales.** Les candidatures sont réécrites en entier à chaque ingestion, ce qui change leurs `id`. Les tables qui doivent leur survivre s'y rattachent donc par des identifiants stables, sans clé étrangère :
+
+- `resultats_listes` (voix, sièges, élu) par `liste_source_uid` = `candidatures_listes.source_uid` ;
+- `candidats_mandats_locaux` par l'identité du candidat (`scrutin`, `nom`, `prenom`, `date_naissance`).
+
+`resultats_tours` porte la participation par circonscription et par tour. L'absence de ligne signifie « pas encore publié », jamais « zéro ». Les colonnes `candidatures.elu` et `candidatures.tour_election` ne sont pas alimentées (elles valent `false` et `NULL` sur toutes les lignes) : les élus se lisent dans `resultats_listes.elu` (majoritaire) et `resultats_listes.sieges` (proportionnel).
+
 ### Catalogue des tables
 
-Volumétrie mesurée en production le **25 septembre 2026**.
+Volumétrie mesurée en production le **1er octobre 2026**.
 
 #### Parlementaires et groupes
 
 | Modèle | Table | Lignes | Contenu |
 |---|---|---:|---|
-| `Parlementaire` | `parlementaires` | 2 134 | Personnes ayant siégé : 1 168 à l'Assemblée (dont 577 en exercice), 966 au Sénat (dont 348 en exercice). Identité, stats pré-calculées, fiche IA. |
-| `MandatParlementaire` | `mandats_parlementaires` | 3 379 | Sièges : AN 15e (659), 16e (618), 17e (607) ; Sénat, mandatures 1998 à 2023 |
-| `GroupePolitique` | `groupes_politiques` | 45 | Groupes de l'Assemblée, une ligne par législature (13 en 15e, 11 en 16e, 12 en 17e), et du Sénat (9) |
+| `Parlementaire` | `parlementaires` | 2 189 | Personnes, rangées par la chambre de leur fiche : 1 159 à l'Assemblée (dont 569 en exercice), 1 030 au Sénat (dont 348 en exercice). Identité, stats pré-calculées, fiche IA. |
+| `ParlementaireIdentifiant` | `parlementaires_identifiants` | 9 | Identifiant conservé dans la chambre quittée (9 députés devenus sénateurs) |
+| `MandatParlementaire` | `mandats_parlementaires` | 3 558 | Sièges : AN 15e (659), 16e (618), 17e (607) ; Sénat, mandatures 1998 à 2026 (178 sièges pour 2026) |
+| `GroupePolitique` | `groupes_politiques` | 46 | Groupes de l'Assemblée, une ligne par législature (13 en 15e, 11 en 16e, 12 en 17e), et du Sénat (10) |
 | `Circonscription` | `circonscriptions` | 686 | 577 circonscriptions législatives, 109 sénatoriales |
-| `Mandat` | `mandats` | 46 594 | Fonctions dans les organes |
-| `GroupeAlliance` | `groupes_alliances` | 470 | Taux d'accord entre deux groupes |
-| `GroupeThematique` | `groupes_thematiques` | 720 | Position moyenne d'un groupe par thème |
+| `Mandat` | `mandats` | 46 672 | Fonctions dans les organes |
+| `GroupeAlliance` | `groupes_alliances` | 488 | Taux d'accord entre deux groupes |
+| `GroupeThematique` | `groupes_thematiques` | 736 | Position moyenne d'un groupe par thème |
 | `DeclarationHATVP` | `declarations_hatvp` | 4 894 | Déclarations d'intérêts et de patrimoine (liens vers la HATVP) |
 
 #### Travail législatif
 
 | Modèle | Table | Lignes | Contenu |
 |---|---|---:|---|
-| `DossierLegislatif` | `dossiers_legislatifs` | 21 223 | Dossiers : AN 15e (4 980), 16e (2 794), 17e (2 952), Sénat (10 497) |
+| `DossierLegislatif` | `dossiers_legislatifs` | 21 246 | Dossiers : AN 15e (4 980), 16e (2 794), 17e (2 969), Sénat (10 503) |
 | `Scrutin` | `scrutins` | 21 731 | Scrutins publics, voir la couverture ci-dessous |
 | `Vote` | `votes` | 3 867 564 | Vote nominatif d'un parlementaire à un scrutin (`pour`, `contre`, `abstention`, `absent`) |
-| `Amendement` | `amendements` | 191 545 | Amendements : AN 17e (124 727), Sénat (66 818) |
+| `Amendement` | `amendements` | 192 829 | Amendements : AN 17e (126 011), Sénat (66 818) |
 | (implicite) | `_AmendementToScrutin` | 7 766 | Liens scrutin ↔ amendement |
-| (implicite) | `_AmendementCosignataires` | 3 261 786 | Cosignatures |
-| `Intervention` | `interventions` | 1 417 211 | Prises de parole, voir la couverture ci-dessous |
+| (implicite) | `_AmendementCosignataires` | 3 297 633 | Cosignatures |
+| `Intervention` | `interventions` | 1 418 500 | Prises de parole, voir la couverture ci-dessous |
 | `InterventionScrutin` | `intervention_scrutin` | 345 962 | Liens prise de parole → scrutin |
 | `TexteArticle` | `textes_articles` | 4 898 | Texte d'un article dans une version donnée d'un texte (AN) |
 | `Sujet` | `sujets` | 1 749 | Regroupements de dossiers AN + Sénat, résumés IA |
-| `SujetLien` | `sujet_liens` | 4 406 | Liens sortants d'un sujet : documents officiels, vie-publique.fr, Wikipédia |
+| `SujetLien` | `sujet_liens` | 4 282 | Liens sortants d'un sujet : documents officiels, vie-publique.fr, Wikipédia |
 
 #### Commissions et agenda
 
 | Modèle | Table | Lignes | Contenu |
 |---|---|---:|---|
-| `Commission` | `commissions` | 3 017 | Commissions et autres organes, AN et Sénat |
-| `Reunion` | `reunions` | 8 634 | Réunions de commission et séances publiques |
-| `ReunionParticipant` | `reunion_participants` | 151 050 | Présence d'un parlementaire à une réunion |
+| `Commission` | `commissions` | 3 019 | Commissions et autres organes, AN et Sénat |
+| `Reunion` | `reunions` | 8 735 | Réunions de commission et séances publiques |
+| `ReunionParticipant` | `reunion_participants` | 151 152 | Présence d'un parlementaire à une réunion |
 | `AvisCommission` | `avis_commission` | 3 296 | Avis rendu par une commission sur un amendement avant la séance (AN) |
-| `DossierCommission` | `dossier_commissions` | 12 788 | Commission saisie d'un dossier, au fond ou pour avis |
+| `DossierCommission` | `dossier_commissions` | 12 794 | Commission saisie d'un dossier, au fond ou pour avis |
 | `EvenementInstitutionnel` | `evenements_institutionnels` | 18 | Repères de l'agenda saisis à la main (élections, sessions, suspensions, budget) |
 
 #### Lobbying (HATVP)
 
 | Modèle | Table | Lignes | Contenu |
 |---|---|---:|---|
-| `Lobbyiste` | `lobbyistes` | 4 093 | Représentants d'intérêts |
-| `ActionLobby` | `actions_lobby` | 101 813 | Actions déclarées |
+| `Lobbyiste` | `lobbyistes` | 4 095 | Représentants d'intérêts |
+| `ActionLobby` | `actions_lobby` | 101 978 | Actions déclarées |
 | `Secteur` | `secteurs` | 143 | Secteurs d'activité |
-| `LobbyisteSecteur` | `lobbyistes_secteurs` | 18 837 | Pivot lobbyiste ↔ secteur |
-| `ActionSecteur` | `actions_secteurs` | 183 204 | Pivot action ↔ secteur |
-| `CibleType` | `cible_types` | 2 022 | Libellés normalisés des cibles d'action |
-| `ActionDescription` | `action_descriptions` | 98 236 | Textes normalisés des descriptions d'action |
+| `LobbyisteSecteur` | `lobbyistes_secteurs` | 18 843 | Pivot lobbyiste ↔ secteur |
+| `ActionSecteur` | `actions_secteurs` | 183 644 | Pivot action ↔ secteur |
+| `CibleType` | `cible_types` | 2 025 | Libellés normalisés des cibles d'action |
+| `ActionDescription` | `action_descriptions` | 98 396 | Textes normalisés des descriptions d'action |
 
-#### Élections
+#### Élections sénatoriales 2026
 
 | Modèle | Table | Lignes | Contenu |
 |---|---|---:|---|
 | `CandidatureListe` | `candidatures_listes` | 483 | Unité de vote aux sénatoriales 2026 : une liste (proportionnel) ou un binôme (majoritaire) |
 | `Candidature` | `candidatures` | 1 936 | Candidats, rattachés à une personne connue quand l'identification est sûre |
+| `ResultatTour` | `resultats_tours` | 78 | Participation par circonscription et par tour (64 au 1er tour, 14 au 2nd) |
+| `ResultatListe` | `resultats_listes` | 559 | Voix d'une liste ou d'un candidat à un tour, sièges (proportionnel) ou élection (majoritaire) : 119 sièges au proportionnel et 59 élus au majoritaire, soit les 178 sièges renouvelés |
+| `CandidatMandatsLocaux` | `candidats_mandats_locaux` | 1 091 | Mandats locaux des candidats, lus dans le Répertoire national des élus |
 
 #### Technique
 
 | Modèle | Table | Lignes | Contenu |
 |---|---|---:|---|
 | `SourceState` | `source_states` | 23 | État de fraîcheur de chaque source |
-| `SyncLog` | `sync_logs` | 4 350 | Journal des synchronisations |
-| `Feedback` | `feedbacks` | 17 | Retours anonymes envoyés depuis le site |
+| `SyncLog` | `sync_logs` | 4 482 | Journal des synchronisations |
+| `Feedback` | `feedbacks` | 19 | Retours anonymes envoyés depuis le site |
 
 ### Couverture
 
@@ -113,12 +126,48 @@ Volumétrie mesurée en production le **25 septembre 2026**.
 | Scrutins de l'Assemblée | 15e législature (4 417, du 4 juillet 2017 au 24 février 2022), 16e (4 105, du 11 juillet 2022 au 7 juin 2024), 17e (8 434, depuis le 8 octobre 2024) |
 | Scrutins du Sénat | 4 775, depuis le 4 octobre 2006 |
 | Interventions en séance | Assemblée : 1 003 834 depuis juin 2017 ; Sénat : 306 946 depuis janvier 2017 |
-| Interventions en commission | Assemblée : 106 431 depuis juillet 2024 |
+| Interventions en commission | Assemblée : 107 720 depuis juillet 2024 |
 | Amendements | Assemblée : 17e législature (déposés depuis septembre 2024) ; Sénat : déposés depuis janvier 2023 |
+| Élections | Sénatoriales du 27 septembre 2026 (série 2, 64 circonscriptions) : candidatures et résultats |
+
+### Ce que l'API n'expose pas
+
+L'API renvoie l'essentiel de la base, souvent ligne entière sur les routes de détail (`source_data` compris pour les parlementaires, mandats, scrutins et lobbyistes). Voici ce qu'elle ne renvoie pas, hors clés de jointure (les objets liés sont imbriqués à la place) et dates techniques `created_at` / `updated_at`.
+
+**Tables jamais renvoyées**
+
+| Table | Raison |
+|---|---|
+| `textes_articles` | Sert uniquement de matière aux résumés IA ; aucune route ne la sert pour l'instant |
+| `parlementaires_identifiants` | Interne au rattachement des données |
+| `source_states`, `sync_logs` | Suivi de l'ingestion ; la page d'accueil n'en lit que la date de la dernière synchronisation réussie |
+| `feedbacks` | Retours des visiteurs, données personnelles |
+
+**Tables exposées en partie**
+
+| Table | Ce qui manque |
+|---|---|
+| `_AmendementCosignataires` | `/parlementaires/:slug/amendements` inclut les amendements cosignés par la personne, mais aucune route ne donne les cosignataires d'un amendement |
+| `intervention_scrutin` | Le lien est renvoyé (`scrutinIds` d'une prise de parole), pas sa méthode `via` |
+
+**Colonnes non renvoyées**
+
+| Table | Colonnes | Remarque |
+|---|---|---|
+| `amendements` | `parlementaire_id`, `source_url`, `numero_ordre`, `uid_canonique`, `auteur_ref`, `groupe_ref`, `source_hash` | L'auteur n'est donné que par `auteur_libelle` |
+| `interventions` | `source_uid`, `seance_uid`, `ordre_absolu` | Repérage dans le compte rendu source |
+| `dossiers_legislatifs` | `source_data`, `ia_content_hash`, `ia_generated_at` | L'API extrait de `source_data` la chronologie et le lien vers le Journal officiel, sans le renvoyer brut |
+| `sujets` | `ia_content_hash`, `ia_generated_at`, `ia_groupe_amendement_hash`, `context_resolved_at`, `context_input_hash` | Suivi de l'enrichissement |
+| `sujet_liens` | `provenance` | |
+| `candidatures` | `date_naissance`, `profession_code`, `sortant_declare`, `match_confiance`, `tour_election` | La date de naissance des candidats est **volontairement** tenue hors de l'API : seule l'année est publiée |
+| `candidatures_listes` | `numero_depot` | |
+| `candidats_mandats_locaux` | `date_naissance`, `confiance` | Même règle pour la date de naissance |
+
+Méthode : l'API a été lancée en local sur la base de production, puis interrogée sur toutes ses routes GET documentées, avec des paramètres réels (plus de 500 appels réussis, le 1er octobre 2026). Seule `/senatoriales/2026/elus/:slug`, sans données depuis le 1er octobre, a été vérifiée par lecture du code. Les colonnes renvoyées sous un autre nom (par exemple `cible_types.label` en `cibleNom`, `groupes_thematiques.position_moyenne` en `position`) ont été comptées comme exposées.
 
 ### Migrations
 
-- Les migrations sont dans `apps/api/prisma/migrations/` (34 au 25 septembre 2026).
+- Les migrations sont dans `apps/api/prisma/migrations/` (39 au 1er octobre 2026).
 - **Production** : les migrations s'appliquent avec `prisma migrate deploy` (depuis `apps/api`, avec le `DATABASE_URL` de production). Elles ne sont **pas** jouées automatiquement au déploiement : l'image de l'API démarre directement le serveur.
 - **Base neuve** (développement local, CI) : l'historique n'est pas rejouable depuis une base vide, la migration `20260313_add_sujets` référençant une table créée par une migration ultérieure. Le schéma s'applique avec `pnpm db:push` (en CI : `prisma db push --skip-generate`).
 - **Créer une migration** : `prisma migrate dev` échoue pour la même raison (sa base fantôme rejoue l'historique). Le SQL se génère sans base de données, en comparant l'ancienne version du schéma à la nouvelle, puis se relit et se range dans `apps/api/prisma/migrations/<AAAAMMJJHHMMSS>_<nom>/migration.sql` :

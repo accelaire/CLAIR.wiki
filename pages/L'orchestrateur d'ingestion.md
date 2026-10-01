@@ -60,7 +60,7 @@ L'ordre suit les dépendances : les commissions avant les députés (dont les ma
 21. `assemblee_nationale:videos`
 22. `interieur:candidatures`
 
-Le détail de chaque source est dans [Source des données](Source-des-données).
+Le détail de chaque source est dans [Source des données](Source-des-données). Les résultats des élections et les mandats locaux des candidats ne sont dans aucun des deux batchs : ils se lancent à la main (voir [Commandes CLI](Commandes-CLI)).
 
 **Fraîcheur.** Avant de télécharger, le batch compare l'`ETag` et le `Last-Modified` de la ressource à ceux enregistrés dans `source_states`. S'ils sont identiques, la source est ignorée (sauf avec `--force`). Les sources sans en-tête exploitable sont marquées « toujours » et relues à chaque passage.
 
@@ -110,7 +110,8 @@ La CLI attend 120 s, puis appelle `POST /api/v1/homepage/warm` (invalidation) et
 |---|---|
 | `sync.ts` | Synchronisation de chaque source, rattachements, orchestration `smartSync` et `syncIntraday` |
 | `stats-calculator.ts` | Présence, loyauté, participation, alliances, thématiques |
-| `mandats.ts`, `backfill-mandats.ts`, `senat-histo.ts` | Mandats parlementaires multi-législatures, anciens sénateurs |
+| `mandats.ts`, `backfill-mandats.ts`, `senat-histo.ts` | Mandats parlementaires multi-législatures, anciens sénateurs, mandature du Sénat au renouvellement |
+| `changement-chambre.ts` | Un député élu sénateur garde sa fiche, qui passe au Sénat ; son identifiant de l'Assemblée est conservé dans `parlementaires_identifiants` |
 | `interventions-syceron.ts`, `interventions-commission.ts`, `avis-commission.ts` | Débats de séance et de commission de l'Assemblée, avis de commission |
 | `link-debats-scrutins.ts`, `link-debats-scrutins-senat.ts`, `link-interventions-dossiers.ts`, `segmenter-debats-senat.ts` | Rattachement des débats aux scrutins et aux dossiers |
 | `sujet-generator.ts`, `sujet-links-generator.ts` | Sujets et leurs liens sortants |
