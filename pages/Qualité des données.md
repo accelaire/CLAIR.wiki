@@ -17,7 +17,7 @@ Code : `services/ingestion/src/checks/data-quality.ts`. Le contrôle réussit si
 | Contrôle |
 |---|
 | Votes sans scrutin valide |
-| Scrutins sans aucun vote |
+| Scrutins sans aucun vote (hors Congrès) |
 | Doublons de scrutins (numéro + chambre + session) |
 | Doublons d'amendements (uid) |
 | Amendements en double sous une même clé canonique |
@@ -25,6 +25,7 @@ Code : `services/ingestion/src/checks/data-quality.ts`. Le contrôle réussit si
 | Parlementaires actifs sans groupe |
 | Liens scrutin → dossier entre chambres différentes |
 | Liens scrutin → dossier entre législatures différentes (AN) |
+| Scrutins rattachés à une procédure sans vote : rapport ou mission d'information, ou 49.3 hors motion de censure |
 | Liens scrutin ↔ amendement entre législatures différentes (AN) |
 | Prises de parole rattachées au dossier d'une autre législature (AN) |
 | Amendements rattachés au dossier d'une autre législature (AN) |
@@ -37,6 +38,10 @@ Code : `services/ingestion/src/checks/data-quality.ts`. Le contrôle réussit si
 | Ruptures d'alternance femme-homme sur les listes (art. L. 300) |
 | Binômes titulaire-suppléant de même sexe (art. L. 299) |
 | Sortants déclarés par le fichier du ministère mais non rattachés à une personne |
+
+**Le Congrès n'a pas de votes nominatifs, c'est normal.** Les scrutins du Congrès (députés et sénateurs réunis à Versailles) sont publiés par l'AN sous un uid `VTCG…` (CG pour Congrès, AN pour Assemblée) avec leurs totaux, mais sans aucune liste de votants. Ce n'est ni une perte à l'ingestion ni un scrutin cassé : il n'y a rien à réparer. Ces scrutins sont donc exclus de l'invariant « scrutins sans aucun vote » (filtre sur `source_url` contenant `/scrutins/VTCG`), ce qui ne peut masquer aucun scrutin de l'Assemblée ni du Sénat.
+
+Au 7 octobre 2026, la base en compte un seul : `VTCGR5L16V1`, la révision constitutionnelle sur l'IVG du 4 mars 2024 (780 pour, 72 contre), ramenée par le backfill de la 16e législature. Avant l'exclusion, il faisait échouer le contrôle depuis le 23 septembre et on le redécouvrait à chaque fois.
 
 #### Seuils (valeur minimale)
 
@@ -85,6 +90,10 @@ Code : `services/ingestion/src/checks/ia-quality.ts`. Il relit le champ `enjeux`
 | Position prêtée à un groupe qui n'a aucun vote sur l'entité | 20 |
 
 Le signal « groupe pesant dans les votes mais jamais mentionné » est calculé et affiché, sans effet sur le résultat.
+
+Les votes sont comptés sous le groupe du **mandat** à la date du scrutin, comme dans les prompts : à l'Assemblée, le mandat de la législature du scrutin ; au Sénat, le mandat en cours à sa date. Le générateur et le contrôle partagent le même fragment SQL (`services/ingestion/src/utils/groupe-epoque.ts`). Un contrôle qui compterait sous le groupe actuel de la personne signalerait comme « groupe absent » chaque groupe d'une législature passée que le résumé cite à raison : c'était le cas jusqu'au 7 octobre 2026 (187 signalements, 0 après correction).
+
+Les sigles successifs d'une même famille politique (FI, LFI-NUPES et LFI-NFP ; LR, UMP et DR…) sont rapprochés par leurs alias communs. LREM, le groupe du Sénat devenu RDPI, est rattaché à LAREM, car le modèle écrit « LREM » pour le groupe de l'Assemblée.
 
 La détection des inversions repose sur des expressions régulières appliquées au voisinage de chaque nom de groupe ; elle produit des faux positifs, et ses seuils sont documentés dans le code comme des dettes à ramener vers zéro plutôt que comme des tolérances.
 
