@@ -10,6 +10,7 @@ Le schéma compte **39 modèles**, soit 39 tables, plus 2 tables de jointure cr�
 - **Chambre** : `chambre` vaut `'assemblee'` ou `'senat'` sur toutes les tables qui la portent.
 - **Législature** : 15, 16 ou 17 pour l'Assemblée. Pour le Sénat, qui n'a pas de législature, la colonne vaut `NULL` sur `scrutins`, `groupes_politiques` et `mandats_parlementaires` (la période est portée par `session` ou `mandature`), et `0` sur `dossiers_legislatifs` et `amendements`, où elle est obligatoire.
 - **Données brutes** : `source_data` (JSON) conserve l'enregistrement reçu de la source sur `parlementaires`, `mandats_parlementaires`, `dossiers_legislatifs`, `scrutins` et `lobbyistes`.
+- **Horodatage** : toutes les tables portent `created_at` et `updated_at` (sauf les deux tables de jointure implicites). `updated_at` est tenu par la base, par un trigger, et ne bouge que si le contenu de la ligne change : une réécriture à l'identique le laisse en place. Les règles, et ce qu'elles signifient pour qui synchronise les données, sont sur la page [Suivi des modifications](Suivi-des-modifications).
 - **Empreintes** : `scrutins.source_hash` et `amendements.source_hash` résument ce que la synchronisation écrit ; une ligne dont l'empreinte n'a pas changé n'est pas réécrite. `ia_content_hash` joue le même rôle pour l'IA (voir [Enrichissement IA](Enrichissement-IA)).
 
 ### Points de modélisation à connaître
@@ -24,7 +25,7 @@ Le schéma compte **39 modèles**, soit 39 tables, plus 2 tables de jointure cr�
 
 **Groupes politiques.** À l'Assemblée, un groupe a une ligne par législature. Au Sénat, une ligne par sigle, valable dans le temps (`legislature` à `NULL`). `nom` contient le **sigle tel que la source le code**, figé à travers les renommages (`UMP` pour Les Républicains au Sénat) : c'est une clé de rapprochement, pas un libellé. Le libellé d'usage est `nom_court` ; l'API renvoie `nom_court` à la place de `nom` quand il existe.
 
-**Statistiques pré-calculées.** Calculées par le batch nocturne, jamais par l'API :
+**Statistiques pré-calculées.** Calculées par le batch nocturne, jamais par l'API. La position majoritaire d'un groupe sur un scrutin n'existe que si une seule position est en tête : en cas d'égalité, le scrutin ne compte ni pour la loyauté (il sort du dénominateur), ni pour les alliances, ni pour les thématiques.
 
 - `parlementaires.stats_*` : mandat en cours (sert aux listes et classements) ;
 - `parlementaires.stats_carriere_*` : tous mandats cumulés ;
@@ -37,7 +38,7 @@ Le schéma compte **39 modèles**, soit 39 tables, plus 2 tables de jointure cr�
 
 **Sujets.** Un sujet regroupe les dossiers de l'Assemblée et du Sénat qui portent sur le même texte (`dossiers_legislatifs.sujet_id`).
 
-**Élections sénatoriales.** Les candidatures sont réécrites en entier à chaque ingestion, ce qui change leurs `id`. Les tables qui doivent leur survivre s'y rattachent donc par des identifiants stables, sans clé étrangère :
+**Élections sénatoriales.** Chaque ingestion aligne les candidatures sur le fichier du ministère : une liste se reconnaît à son `source_uid`, une candidature à sa liste, son rôle et son rang, et toutes deux gardent leur `id` d'une ingestion à l'autre. Les tables de résultats ne s'y rattachent pourtant pas par clé étrangère, mais par des identifiants de la source, pour ne pas dépendre de la vie des lignes de candidature :
 
 - `resultats_listes` (voix, sièges, élu) par `liste_source_uid` = `candidatures_listes.source_uid` ;
 - `candidats_mandats_locaux` par l'identité du candidat (`scrutin`, `nom`, `prenom`, `date_naissance`).
@@ -167,7 +168,7 @@ Méthode : l'API a été lancée en local sur la base de production, puis interr
 
 ### Migrations
 
-- Les migrations sont dans `apps/api/prisma/migrations/` (39 au 1er octobre 2026).
+- Les migrations sont dans `apps/api/prisma/migrations/` (41 au 18 octobre 2026).
 - **Production** : les migrations s'appliquent avec `prisma migrate deploy` (depuis `apps/api`, avec le `DATABASE_URL` de production). Elles ne sont **pas** jouées automatiquement au déploiement : l'image de l'API démarre directement le serveur.
 - **Base neuve** (développement local, CI) : l'historique n'est pas rejouable depuis une base vide, la migration `20260313_add_sujets` référençant une table créée par une migration ultérieure. Le schéma s'applique avec `pnpm db:push` (en CI : `prisma db push --skip-generate`).
 - **Créer une migration** : `prisma migrate dev` échoue pour la même raison (sa base fantôme rejoue l'historique). Le SQL se génère sans base de données, en comparant l'ancienne version du schéma à la nouvelle, puis se relit et se range dans `apps/api/prisma/migrations/<AAAAMMJJHHMMSS>_<nom>/migration.sql` :
@@ -178,3 +179,5 @@ Méthode : l'API a été lancée en local sur la base de production, puis interr
   npx prisma migrate diff --from-schema-datamodel /tmp/schema-avant.prisma --to-schema-datamodel prisma/schema.prisma --script
   ```
 - Toute modification du schéma destinée à la production doit être accompagnée de son fichier de migration.
+- **Triggers** : `apps/api/prisma/triggers.sql` tient `updated_at` (voir [Suivi des modifications](Suivi-des-modifications)). Prisma ne connaît pas les triggers : `prisma db push` ne les crée pas et `prisma migrate diff` ne les voit pas. `pnpm db:push` joue donc `triggers.sql` juste après le schéma ; `pnpm db:triggers` le rejoue seul. Une nouvelle table reçoit `createdAt` et `updatedAt` en `@default(now())` (jamais `@updatedAt`), et son trigger dans `triggers.sql` **et** dans sa migration. L'invariant `tables_sans_horodatage` de `check-quality` signale un oubli.
+- **Échec de `migrate deploy`** : une migration qui échoue (par exemple sur un `lock_timeout`, quand une requête longue retient un verrou) est annulée en entier, mais Prisma la garde marquée en échec et refuse d'aller plus loin. La débloquer avec `npx prisma migrate resolve --rolled-back <nom>`, puis relancer `migrate deploy`.

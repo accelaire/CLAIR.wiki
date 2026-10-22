@@ -22,6 +22,8 @@ Code : `services/ingestion/src/checks/data-quality.ts`. Le contrôle réussit si
 | Doublons d'amendements (uid) |
 | Amendements en double sous une même clé canonique |
 | Prises de parole du Sénat empilées sur un même rang de séance |
+| Tables sans `updated_at` tenu par la base (colonne ou trigger manquant, voir [Suivi des modifications](Suivi-des-modifications)) |
+| Liaisons qui ne datent pas leur parent (cosignataires, amendement ↔ scrutin, secteurs, participants) |
 | Parlementaires actifs sans groupe |
 | Liens scrutin → dossier entre chambres différentes |
 | Liens scrutin → dossier entre législatures différentes (AN) |

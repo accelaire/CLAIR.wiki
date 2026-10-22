@@ -19,13 +19,15 @@ ln -s ../../.env services/ingestion/.env
 
 pnpm docker:up        # PostgreSQL 16 (port 5432) + Redis 7 (port 6379)
 pnpm db:generate      # client Prisma
-pnpm db:push          # crée le schéma dans la base locale
+pnpm db:push          # crée le schéma dans la base locale, puis ses triggers
 pnpm dev              # web sur :3000, API sur :3001
 ```
 
 Les valeurs par défaut de `.env.example` pointent déjà vers les conteneurs locaux (`postgresql://clair:clair_dev@localhost:5432/clair`, `redis://localhost:6379`). Le frontend n'a besoin d'aucune variable en local : `NEXT_PUBLIC_API_URL` vaut `http://localhost:3001` par défaut.
 
 > **`db push` et non `migrate`** : l'historique de migrations du dépôt n'est pas rejouable sur une base vierge (la migration `20260313_add_sujets` référence une table créée par une migration ultérieure). Pour toute base neuve, locale ou de CI, le schéma s'applique avec `db push`. Voir [BDD Prisma](BDD-Prisma).
+>
+> **Les triggers ne passent pas par `prisma db push`**, qui ne les connaît pas. `pnpm db:push` enchaîne donc `prisma db push` et `pnpm db:triggers`, qui joue `apps/api/prisma/triggers.sql` (sans psql, idempotent). Après un `prisma db push` lancé à la main, rejouer `pnpm db:triggers` : sans ses triggers, la base ne tient pas `updated_at` comme la production (voir [Suivi des modifications](Suivi-des-modifications)), et `check-quality` le signale.
 
 ### Remplir la base
 

@@ -117,6 +117,7 @@ erDiagram
         text chambre
         text source_id
         timestamp created_at
+        timestamp updated_at
     }
     mandats_parlementaires {
         text id PK
@@ -180,6 +181,7 @@ erDiagram
         int population  "nullable"
         text type
         timestamp created_at
+        timestamp updated_at
     }
     mandats {
         text id PK
@@ -193,6 +195,7 @@ erDiagram
         text source_uid UK "nullable"
         text organe_ref  "nullable"
         timestamp created_at
+        timestamp updated_at
     }
     groupes_alliances {
         text id PK
@@ -202,6 +205,8 @@ erDiagram
         int votes_totaux
         int taux_accord
         timestamp calculated_at
+        timestamp created_at
+        timestamp updated_at
     }
     groupes_thematiques {
         text id PK
@@ -214,6 +219,8 @@ erDiagram
         float position_moyenne
         int cohesion_moyenne
         timestamp calculated_at
+        timestamp created_at
+        timestamp updated_at
     }
     declarations_hatvp {
         text id PK
@@ -227,6 +234,7 @@ erDiagram
         text statut  "nullable"
         text departement  "nullable"
         timestamp created_at
+        timestamp updated_at
     }
     groupes_politiques |o--o{ parlementaires : "groupe_id"
     circonscriptions |o--o{ parlementaires : "circonscription_id"
@@ -302,6 +310,7 @@ erDiagram
         jsonb source_data  "nullable"
         text source_hash  "nullable"
         timestamp created_at
+        timestamp updated_at
     }
     votes {
         text id PK
@@ -311,6 +320,7 @@ erDiagram
         text mise_au_point  "nullable"
         bool par_delegation
         timestamp created_at
+        timestamp updated_at
     }
     amendements {
         text id PK
@@ -335,6 +345,7 @@ erDiagram
         int numero_ordre  "nullable"
         text source_hash  "nullable"
         timestamp created_at
+        timestamp updated_at
     }
     "_AmendementToScrutin" {
         text A PK, FK "amendements.id"
@@ -370,12 +381,14 @@ erDiagram
         text orateur_groupe  "nullable"
         text source_url  "nullable"
         timestamp created_at
+        timestamp updated_at
     }
     intervention_scrutin {
         text intervention_id PK, FK
         text scrutin_id PK, FK
         text via
         timestamp created_at
+        timestamp updated_at
     }
     textes_articles {
         text id PK
@@ -469,6 +482,8 @@ erDiagram
         timestamp date_debut
         timestamp date_fin  "nullable"
         bool actif
+        timestamp created_at
+        timestamp updated_at
     }
     reunions {
         text id PK
@@ -486,12 +501,16 @@ erDiagram
         text url_video  "nullable"
         text commission_id FK "nullable"
         text organe_ref  "nullable"
+        timestamp created_at
+        timestamp updated_at
     }
     reunion_participants {
         text id PK
         text reunion_id FK
         text parlementaire_id FK
         text presence
+        timestamp created_at
+        timestamp updated_at
     }
     avis_commission {
         text id PK
@@ -505,6 +524,7 @@ erDiagram
         text groupe  "nullable"
         int ordre
         timestamp created_at
+        timestamp updated_at
     }
     dossier_commissions {
         text id PK
@@ -581,29 +601,39 @@ erDiagram
         text texte_vise_nom  "nullable"
         text source_url  "nullable"
         timestamp created_at
+        timestamp updated_at
     }
     secteurs {
         text id PK
         text label UK
         timestamp created_at
+        timestamp updated_at
     }
     lobbyistes_secteurs {
         text id PK
         text lobbyiste_id FK
         text secteur_id FK
+        timestamp created_at
+        timestamp updated_at
     }
     actions_secteurs {
         text id PK
         text action_id FK
         text secteur_id FK
+        timestamp created_at
+        timestamp updated_at
     }
     cible_types {
         int id PK
         text label UK
+        timestamp created_at
+        timestamp updated_at
     }
     action_descriptions {
         int id PK
         text texte UK
+        timestamp created_at
+        timestamp updated_at
     }
     lobbyistes ||--o{ actions_lobby : "lobbyiste_id"
     parlementaires |o--o{ actions_lobby : "parlementaire_id"
@@ -724,6 +754,8 @@ erDiagram
         timestamp last_sync_at
         timestamp last_check_at
         jsonb metadata  "nullable"
+        timestamp created_at
+        timestamp updated_at
     }
     sync_logs {
         text id PK
@@ -739,6 +771,8 @@ erDiagram
         text error  "nullable"
         timestamp started_at
         timestamp completed_at  "nullable"
+        timestamp created_at
+        timestamp updated_at
     }
     feedbacks {
         text id PK
@@ -750,6 +784,7 @@ erDiagram
         text trigger  "nullable"
         text user_agent  "nullable"
         timestamp created_at
+        timestamp updated_at
     }
 ```
 
@@ -768,5 +803,5 @@ Plusieurs rapprochements se font par des identifiants de la source, sans contrai
 | `interventions.amendements_vises` | `amendements.numero` | Numéros d'amendement nommés dans le paragraphe |
 | `interventions.texte_numero`, `scrutins.texte_numero` | numéro de dépôt du texte | `interventions.dossier_id` en est la résolution |
 | `avis_commission.numero` | `amendements.numero` | `amendement_id` en est la résolution, quand elle réussit |
-| `resultats_listes.liste_source_uid` | `candidatures_listes.source_uid` | Volontairement sans clé étrangère : l'ingestion des candidatures remplace tout le scrutin et change les `id`, une clé étrangère ferait effacer les résultats |
-| `candidats_mandats_locaux` (`scrutin`, `nom`, `prenom`, `date_naissance`) | `candidatures` (même identité) | Clé d'identité qui survit au remplacement nocturne des candidatures |
+| `resultats_listes.liste_source_uid` | `candidatures_listes.source_uid` | Volontairement sans clé étrangère : les résultats ne dépendent pas de la vie des lignes de candidature (une liste retirée du fichier ne doit pas emporter ses voix) |
+| `candidats_mandats_locaux` (`scrutin`, `nom`, `prenom`, `date_naissance`) | `candidatures` (même identité) | Clé d'identité du candidat, indépendante des lignes de candidature |
